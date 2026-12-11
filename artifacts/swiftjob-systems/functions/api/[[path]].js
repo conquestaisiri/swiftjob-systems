@@ -3,7 +3,7 @@
 // falling back to the default production Worker URL. Set API_ORIGIN as a
 // Pages environment variable to override (e.g. a preview/pre-prod Worker).
 const DEFAULT_API_ORIGIN =
-  "https://swiftjob-workers-api.conquestsammy5.workers.dev";
+  "https://swiftjob-workers-api.joyroland5278.workers.dev";
 
 export async function onRequest(context) {
   const origin = context.env?.API_ORIGIN || DEFAULT_API_ORIGIN;
