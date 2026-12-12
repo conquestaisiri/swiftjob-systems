@@ -10448,3 +10448,17 @@ html{scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 /* Cycle 2 G9 (C2-09 F8 conditional tail, coarse pointers only): 44px locale select; 6px block padding on nav/footer text links. */
 @media (pointer:coarse){.locale-switcher-select{min-height:44px}.desktop-nav a{padding-block:6px}.site-footer-column a{padding-block:6px}}
 @media (pointer:coarse){.landing-v2-links a,.landing-v2-login{padding-block:6px;min-height:44px}}
+
+/* Owner polish (Dec 2026): brighter surfaces, deeper logo-green accents,
+   visible depth on cards, and NO dash before eyebrow labels anywhere. */
+.landing-v2-eyebrow i,.campaign-eyebrow i,.eyebrow-line{display:none!important}
+body,.site-shell{background:#ffffff}
+.landing-v2{background:#ffffff}
+.landing-v2-section{background:#fcfefd}
+.landing-v2-hero{background:linear-gradient(180deg,#ffffff 0%,#f2f8f1 100%)}
+.landing-v2-button-dark,.button-dark{background:#14532d!important;color:#ffffff!important;border-color:#14532d!important}
+.landing-v2-eyebrow,.eyebrow,.light-eyebrow{color:#14532d}
+.landing-v2-text-link{color:#14532d}
+.landing-v2-category,.job-card,.candidate-panel,.card-block{box-shadow:0 10px 30px rgba(16,55,32,.10),0 2px 8px rgba(16,55,32,.06);border:1px solid rgba(20,83,45,.16)}
+.landing-v2-split{background:#f4faf3}
+.success-hero-band{background:#0d3b21}

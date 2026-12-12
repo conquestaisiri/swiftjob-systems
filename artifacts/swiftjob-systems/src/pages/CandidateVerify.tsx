@@ -71,13 +71,6 @@ export function CandidateVerify() {
       <SiteLayout title="Signing In — SwiftJob">
         <div className="auth-shell">
           <div className="auth-card reveal is-visible">
-            <div className="auth-brand">
-              <img
-                src="/swiftjob-mark.png?v=supplied-20260912"
-                alt="SwiftJob"
-                className="candidate-logo"
-              />
-            </div>
             <div
               className="auth-verifying"
               role="status"
@@ -102,13 +95,6 @@ export function CandidateVerify() {
       <SiteLayout title="Sign In Successful — SwiftJob">
         <div className="auth-shell">
           <div className="auth-card reveal is-visible">
-            <div className="auth-brand">
-              <img
-                src="/swiftjob-mark.png?v=supplied-20260912"
-                alt="SwiftJob"
-                className="candidate-logo"
-              />
-            </div>
             <div className="auth-success" role="status" aria-live="polite">
               <div className="success-icon">
                 <CheckCircle size={48} strokeWidth={1.5} />
@@ -135,13 +121,6 @@ export function CandidateVerify() {
     <SiteLayout title="Sign In Failed — SwiftJob">
       <div className="auth-shell">
         <div className="auth-card reveal is-visible">
-          <div className="auth-brand">
-            <img
-              src="/swiftjob-mark.png?v=supplied-20260912"
-              alt="SwiftJob"
-              className="candidate-logo"
-            />
-          </div>
           <div className="auth-error-state" role="alert">
             <div className="error-icon">
               <AlertCircle size={48} strokeWidth={1.5} />
@@ -162,9 +141,19 @@ export function CandidateVerify() {
               <Link href="/login" className="button button-blue">
                 Request a new link <ArrowUpRight size={16} />
               </Link>
-              <Link href="/careers" className="button button-outline">
-                Back to careers
-              </Link>
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => {
+                  if (window.history.length > 1) {
+                    window.history.back();
+                  } else {
+                    window.location.href = "/";
+                  }
+                }}
+              >
+                Back
+              </button>
             </div>
           </div>
         </div>

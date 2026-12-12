@@ -42,6 +42,7 @@ export function ApplicationSuccess() {
   const position = params.get("position") ?? "the position";
   const jobSlug = params.get("job") ?? "";
   const email = params.get("email") ?? "";
+  const applicantName = (params.get("name") ?? "").trim();
 
   const [assessment, setAssessment] = useState<AssessmentStatus | null>(null);
   const [assessmentLoading, setAssessmentLoading] = useState(true);
@@ -129,7 +130,7 @@ export function ApplicationSuccess() {
             />
             <h1 className="success-h1">Application received</h1>
             <p className="success-sub">
-              Thank you — your application for <strong>{position}</strong> has
+              Thank you{applicantName ? <>, <strong>{applicantName}</strong></> : ""} — your application for <strong>{position}</strong> has
               been securely received. Our recruitment team will review your
               submission and email you when there is an update. You can secure
               your candidate portal and complete the technical check there;

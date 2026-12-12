@@ -108,23 +108,6 @@ export function CandidateLogin() {
       <div className="auth-shell">
         <div className="auth-card reveal is-visible">
           <div className="auth-header">
-            <Link
-              href="/"
-              className="auth-back"
-              onClick={(e) => {
-                e.preventDefault();
-                window.history.back();
-              }}
-            >
-              <ArrowLeft size={18} /> Back
-            </Link>
-            <div className="auth-brand">
-              <img
-                src="/swiftjob-mark.png?v=supplied-20260912"
-                alt="SwiftJob"
-                className="candidate-logo"
-              />
-            </div>
             <h1>
               {cameFromApplication
                 ? "Secure your candidate portal"
@@ -353,9 +336,19 @@ export function CandidateLogin() {
           )}
 
           <div className="auth-footer">
-            <Link href="/careers" className="text-link">
-              <ArrowLeft size={14} /> Back to careers
-            </Link>
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                if (window.history.length > 1) {
+                  window.history.back();
+                } else {
+                  setLocation("/");
+                }
+              }}
+            >
+              <ArrowLeft size={14} /> Back
+            </button>
           </div>
         </div>
       </div>

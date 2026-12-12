@@ -1,22 +1,13 @@
-import { ArrowRight, ArrowUpRight, Check } from "lucide-react";
+import { ArrowUpRight, Check } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
-import { LOCALES, formatMoney, type LocaleId } from "@/lib/locale";
 
 /**
- * Employer pricing page (PLAN sections 3 and 9): candidates are free
- * forever; employers pay per 30-day post. Launch prices are fixed per
- * locale (USD/GBP/CAD/EUR) and never FX-converted. There is no online
- * checkout yet, so every call to action goes to the contact form.
+ * Employer page (no public pricing by owner decision): employers talk to
+ * us first and terms are confirmed with them before anything is published
+ * or charged. Candidates are always free.
  */
-const LAUNCH_PRICES: { locale: LocaleId; region: string; amount: number }[] = [
-  { locale: "en-US", region: "United States", amount: 99 },
-  { locale: "en-GB", region: "United Kingdom", amount: 79 },
-  { locale: "en-CA", region: "Canada", amount: 129 },
-  { locale: "en-IE", region: "Ireland", amount: 89 },
-];
-
 const INCLUDED = [
-  "Published on the SwiftJob careers pages for 30 days from the day it goes live",
+  "Your role published on the SwiftJob careers pages",
   "Candidate tracking dashboard — application status, technical-check completion, and assessment progress in one place",
   "Technical-check and role-assessment flow — every applicant completes the technical check; candidates advanced to Shortlisted can then complete the role assessment",
 ];
@@ -34,13 +25,13 @@ const STEPS: { number: string; title: string; copy: string }[] = [
   },
   {
     number: "03",
-    title: "Pay for the post",
-    copy: "Once your listing is agreed, you pay the launch price for your region. Online checkout is not live yet, so we arrange payment with you directly and provide an employer invoice.",
+    title: "We agree terms together",
+    copy: "Once your listing is agreed, we confirm the exact terms with you directly. Nothing is published or charged until you have agreed them.",
   },
   {
     number: "04",
-    title: "Live for 30 days",
-    copy: "Your role is published on the careers pages and applications come in through the tracking flow. After 30 days the post expires — contact us any time to repost.",
+    title: "Your role goes live",
+    copy: "Your role is published on the careers pages and applications come in through the tracking flow. Talk to us any time to update or extend the post.",
   },
 ];
 
@@ -48,32 +39,27 @@ const FAQS: { question: string; answer: string }[] = [
   {
     question: "Do candidates pay anything?",
     answer:
-      "No. Candidates browse, apply, and use the portal free — always. We never ask candidates for money at any stage, and employer posting fees are never passed on to them as application charges.",
+      "No. Candidates browse, apply, and use the portal free — always. We never ask candidates for money at any stage, and employer fees are never passed on to them as application charges.",
   },
   {
-    question: "What does the 30-day post include?",
+    question: "How much does posting cost?",
     answer:
-      "Your role published on the SwiftJob careers pages for 30 days, application tracking for everyone who applies, and the technical-check and role-assessment flow candidates complete during hiring. The role assessment opens once a candidate is advanced to Shortlisted.",
+      "We do not publish a fixed price. It depends on the role and what you need, so talk to us first — we will confirm the exact terms with you before anything is published or charged.",
   },
   {
-    question: "How do I pay right now?",
+    question: "What is included?",
     answer:
-      "Online checkout is not available on this page yet. Contact us, we review your role together, then arrange payment directly with you at the launch price for your region. Nothing goes live until the listing and the price are agreed with you.",
+      "Your role published on the SwiftJob careers pages, application tracking for everyone who applies, and the technical-check and role-assessment flow candidates complete during hiring. The role assessment opens once a candidate is advanced to Shortlisted.",
   },
   {
     question: "How are taxes handled?",
     answer:
-      "Prices are shown in your region's currency — USD, GBP, CAD, or EUR — at a fixed launch price per region. We provide an employer invoice for every paid post, and any applicable VAT, GST, or HST is shown on that invoice.",
+      "We provide an employer invoice for every paid post, and any applicable VAT, GST, or HST is shown on that invoice. Exact terms are confirmed with you before payment.",
   },
   {
     question: "What if I need a refund?",
     answer:
-      "Refunds are handled case by case. Contact us about your post and we will discuss it with you — we do not publish fixed refund terms, so please talk to us first if anything about a post is not right.",
-  },
-  {
-    question: "When will Featured be available?",
-    answer:
-      "Featured is not available yet and is not on sale today. If you would like to be kept in mind when it is ready, mention it when you talk to us.",
+      "Refunds are handled case by case. Contact us about your post and we will discuss it with you — please talk to us first if anything about a post is not right.",
   },
 ];
 
@@ -93,21 +79,19 @@ export function ForEmployersPage() {
   return (
     <SiteLayout
       title="For employers — Hire remote talent | SwiftJob"
-      description="Post a remote role on SwiftJob for 30 days at launch pricing. Candidates always apply free — employers pay per post. USD, GBP, CAD and EUR prices listed by region."
+      description="Post a remote role on SwiftJob. Talk to us first — we confirm the exact terms with you before anything is published. Candidates always apply free."
     >
       <div className="landing-v2">
         <section className="landing-v2-hero landing-v2-hero-centered">
           <div className="landing-v2-hero-copy">
-            <span className="landing-v2-eyebrow">
-              <i /> For employers
-            </span>
+            <span className="landing-v2-eyebrow">For employers</span>
             <h1>
               Hire remote talent with <em>SwiftJob</em>
             </h1>
             <p>
               Candidates browse roles, apply, and track every application
-              here — free, always. Employers pay a single launch price to
-              publish a post for 30 days. We never ask candidates for money
+              here — free, always. Tell us about the role and we will help
+              you reach candidates for it. We never ask candidates for money
               at any stage.
             </p>
             <div className="landing-v2-hero-actions">
@@ -117,217 +101,95 @@ export function ForEmployersPage() {
               >
                 Talk to us <ArrowUpRight size={16} />
               </a>
-              <a href="#pricing" className="landing-v2-text-link">
-                See launch pricing <ArrowRight size={16} />
-              </a>
             </div>
           </div>
         </section>
 
-        <section className="landing-v2-section" id="pricing">
+        <section className="landing-v2-section" id="getting-started">
           <div className="landing-v2-section-heading">
             <div>
-              <span className="landing-v2-eyebrow">
-                <i /> Launch pricing
-              </span>
+              <span className="landing-v2-eyebrow">Getting started</span>
               <h2>
-                One post.
+                One conversation.
                 <br />
-                <em>Thirty days.</em>
+                <em>Then your role goes live.</em>
               </h2>
             </div>
             <p>
-              A single fixed price per post, listed in the currency for
-              each region. Candidates always apply free — the fee is for
-              publishing your role, never for applicants.
+              Posting starts with a conversation, not a checkout. We agree
+              the listing and the exact terms with you before anything is
+              published or charged.
             </p>
           </div>
 
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))",
-              gap: 20,
-              alignItems: "start",
-            }}
-          >
-            <article style={cardStyle} aria-labelledby="single-post-title">
-              <span
-                style={{
-                  color: "var(--lv-accent-deep)",
-                  fontSize: 10,
-                  letterSpacing: "0.13em",
-                  textTransform: "uppercase",
-                  fontWeight: 750,
-                }}
-              >
-                Launch pricing
-              </span>
-              <h3
-                id="single-post-title"
-                style={{
-                  fontSize: 26,
-                  letterSpacing: "-0.04em",
-                  margin: "12px 0 8px",
-                }}
-              >
-                Single 30-day post
-              </h3>
-              <p style={{ ...mutedNoteStyle, margin: "0 0 18px" }}>
-                One live role on the SwiftJob careers pages for 30 days
-                from the day it goes live.
-              </p>
-              <ul
-                style={{ listStyle: "none", margin: 0, padding: 0 }}
-                aria-label="Launch prices by region"
-              >
-                {LAUNCH_PRICES.map(({ locale, region, amount }) => (
-                  <li
-                    key={locale}
-                    style={{
-                      display: "flex",
-                      alignItems: "baseline",
-                      justifyContent: "space-between",
-                      gap: 16,
-                      padding: "10px 0",
-                      borderTop: "1px solid var(--lv-line)",
-                    }}
-                  >
-                    <span style={{ fontSize: 14 }}>
-                      {region}{" "}
-                      <span style={{ color: "var(--lv-muted)", fontSize: 12 }}>
-                        · {LOCALES[locale].currency}
-                      </span>
-                    </span>
-                    <strong style={{ fontSize: 18, whiteSpace: "nowrap" }}>
-                      {formatMoney(amount, locale)}
-                    </strong>
-                  </li>
-                ))}
-              </ul>
-              <p style={{ ...mutedNoteStyle, margin: "14px 0 0" }}>
-                Per post. Each price is fixed for its region — amounts are
-                not converted between currencies.
-              </p>
-
-              <p
-                style={{
-                  fontSize: 13,
-                  fontWeight: 700,
-                  margin: "24px 0 10px",
-                }}
-              >
-                What&apos;s included
-              </p>
-              <ul
-                style={{
-                  listStyle: "none",
-                  padding: 0,
-                  margin: "0 0 24px",
-                  display: "grid",
-                  gap: 12,
-                }}
-              >
-                {INCLUDED.map((item) => (
-                  <li
-                    key={item}
-                    style={{
-                      display: "flex",
-                      gap: 9,
-                      fontSize: 13,
-                      lineHeight: 1.55,
-                    }}
-                  >
-                    <Check
-                      size={16}
-                      style={{
-                        flexShrink: 0,
-                        color: "var(--lv-accent-deep)",
-                        marginTop: 2,
-                      }}
-                    />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-
-              <a
-                href="/#contact"
-                className="landing-v2-button landing-v2-button-dark"
-                style={{ width: "100%", justifyContent: "center" }}
-              >
-                Talk to us <ArrowUpRight size={16} />
-              </a>
-              <p style={{ ...mutedNoteStyle, margin: "12px 0 0" }}>
-                Payment is not taken on this page yet — posting starts with
-                a conversation, and the price for your post is confirmed
-                with you before anything goes live.
-              </p>
-            </article>
-
-            <article
+          <article style={cardStyle} aria-labelledby="talk-first-title">
+            <h3
+              id="talk-first-title"
               style={{
-                ...cardStyle,
-                background: "transparent",
-                borderStyle: "dashed",
-                opacity: 0.85,
+                fontSize: 26,
+                letterSpacing: "-0.04em",
+                margin: "0 0 8px",
               }}
-              aria-labelledby="featured-title"
             >
-              <span
-                style={{
-                  color: "var(--lv-muted)",
-                  fontSize: 10,
-                  letterSpacing: "0.13em",
-                  textTransform: "uppercase",
-                  fontWeight: 750,
-                }}
-              >
-                Coming soon
-              </span>
-              <h3
-                id="featured-title"
-                style={{
-                  fontSize: 26,
-                  letterSpacing: "-0.04em",
-                  margin: "12px 0 8px",
-                }}
-              >
-                Featured
-              </h3>
-              <p style={{ ...mutedNoteStyle, margin: "0 0 18px" }}>
-                A placement option we are planning for the future —
-                pinning a post so it stays prominent in listings for extra
-                days. It is not available yet, and there is no price to
-                show today.
-              </p>
-              <p style={{ ...mutedNoteStyle, margin: "0 0 24px" }}>
-                Interested? Tell us when you get in touch and we will let
-                you know if and when it launches.
-              </p>
-              <a
-                href="/#contact"
-                className="landing-v2-button"
-                style={{
-                  width: "100%",
-                  justifyContent: "center",
-                  opacity: 0.75,
-                }}
-                aria-label="Featured is coming soon. Contact us to register your interest."
-              >
-                Register interest <ArrowUpRight size={16} />
-              </a>
-              <p style={{ ...mutedNoteStyle, margin: "12px 0 0" }}>
-                No checkout here — Featured is not on sale yet.
-              </p>
-            </article>
-          </div>
-
-          <p style={{ ...mutedNoteStyle, margin: "20px 0 0" }}>
-            These are launch prices and may change for future posts. The
-            price for your post is always confirmed with you before you
-            pay.
-          </p>
+              Talk to us first
+            </h3>
+            <p style={{ ...mutedNoteStyle, margin: "0 0 18px" }}>
+              Every post starts with a message from you. We review the role
+              together, agree the listing and the exact terms, and only then
+              does anything go live or get charged.
+            </p>
+            <p
+              style={{
+                fontSize: 13,
+                fontWeight: 700,
+                margin: "0 0 10px",
+              }}
+            >
+              What&apos;s included
+            </p>
+            <ul
+              style={{
+                listStyle: "none",
+                padding: 0,
+                margin: "0 0 24px",
+                display: "grid",
+                gap: 12,
+              }}
+            >
+              {INCLUDED.map((item) => (
+                <li
+                  key={item}
+                  style={{
+                    display: "flex",
+                    gap: 9,
+                    fontSize: 13,
+                    lineHeight: 1.55,
+                  }}
+                >
+                  <Check
+                    size={16}
+                    style={{
+                      flexShrink: 0,
+                      color: "var(--lv-accent-deep)",
+                      marginTop: 2,
+                    }}
+                  />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+            <a
+              href="/#contact"
+              className="landing-v2-button landing-v2-button-dark"
+              style={{ width: "100%", justifyContent: "center" }}
+            >
+              Talk to us <ArrowUpRight size={16} />
+            </a>
+            <p style={{ ...mutedNoteStyle, margin: "12px 0 0" }}>
+              No payment is taken on this page. The exact terms for your
+              post are confirmed with you before anything goes live.
+            </p>
+          </article>
         </section>
 
         <section
@@ -336,9 +198,7 @@ export function ForEmployersPage() {
         >
           <div className="landing-v2-section-heading">
             <div>
-              <span className="landing-v2-eyebrow">
-                <i /> How posting works
-              </span>
+              <span className="landing-v2-eyebrow">How posting works</span>
               <h2>
                 Talk to us.
                 <br />
@@ -347,7 +207,7 @@ export function ForEmployersPage() {
             </div>
             <p>
               Four steps from first message to a live post. You agree the
-              listing and the price with us before anything is published.
+              listing and the terms with us before anything is published.
             </p>
           </div>
           <div className="landing-v2-portal-steps">
@@ -364,9 +224,7 @@ export function ForEmployersPage() {
         <section className="landing-v2-section" id="faq">
           <div className="landing-v2-section-heading">
             <div>
-              <span className="landing-v2-eyebrow">
-                <i /> Questions
-              </span>
+              <span className="landing-v2-eyebrow">Questions</span>
               <h2>
                 Employer <em>FAQ</em>
               </h2>

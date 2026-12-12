@@ -1,4 +1,6 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { translate } from "@/lib/i18n";
+import { getStoredLanguage, LOCALE_CHANGE_EVENT } from "@/lib/locale";
 import { Link, useLocation } from "wouter";
 import {
   ArrowRight,
@@ -97,6 +99,17 @@ const steps = [
 export function LandingPage() {
   const [, setLocation] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [lang, setLang] = useState<string>(() => getStoredLanguage());
+  useEffect(() => {
+    const sync = () => setLang(getStoredLanguage());
+    window.addEventListener(LOCALE_CHANGE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  const tx = (key: Parameters<typeof translate>[1]) => translate(lang, key);
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [keyword, setKeyword] = useState("");
   const [jobs, setJobs] = useState<
@@ -208,18 +221,17 @@ export function LandingPage() {
             <span>SwiftJob</span>
           </Link>
           <nav className="landing-v2-links" aria-label="Main navigation">
-            <Link href="/careers">Jobs</Link>
-            <a href="#work">Categories</a>
-            <a href="#process">How it works</a>
-            <Link href="/for-employers">For employers</Link>
+            <Link href="/careers">{tx("nav.jobs")}</Link>
+            <a href="#process">{tx("nav.how")}</a>
+            <Link href="/for-employers">{tx("nav.employers")}</Link>
           </nav>
           <div className="landing-v2-actions">
             <LocaleSwitcher />
             <Link href="/login" className="landing-v2-login">
-              Sign in <ArrowUpRight size={14} aria-hidden="true" />
+              {tx("nav.signin")} <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
             <Link href="/careers" className="landing-v2-button">
-              Browse jobs <ArrowUpRight size={15} aria-hidden="true" />
+              {tx("nav.browseJobs")} <ArrowUpRight size={15} aria-hidden="true" />
             </Link>
           </div>
           <button
@@ -238,26 +250,23 @@ export function LandingPage() {
           <nav id="landing-mobile-nav" className="landing-v2-mobile" aria-label="Mobile navigation">
             <LocaleSwitcher />
             <Link href="/careers" onClick={() => setMobileOpen(false)}>
-              Jobs
+              {tx("nav.jobs")}
             </Link>
-            <a href="#work" onClick={() => setMobileOpen(false)}>
-              Categories
-            </a>
             <a href="#process" onClick={() => setMobileOpen(false)}>
-              How it works
+              {tx("nav.how")}
             </a>
             <Link href="/for-employers" onClick={() => setMobileOpen(false)}>
-              For employers
+              {tx("nav.employers")}
             </Link>
             <Link href="/login" onClick={() => setMobileOpen(false)}>
-              Sign in
+              {tx("nav.signin")}
             </Link>
             <Link
               href="/careers"
               className="landing-v2-button"
               onClick={() => setMobileOpen(false)}
             >
-              Browse jobs <ArrowUpRight size={15} aria-hidden="true" />
+              {tx("nav.browseJobs")} <ArrowUpRight size={15} aria-hidden="true" />
             </Link>
           </nav>
         )}
@@ -266,18 +275,13 @@ export function LandingPage() {
       <main id="main-content" tabIndex={-1}>
         <section className="landing-v2-hero landing-v2-hero-centered">
           <div className="landing-v2-hero-copy">
-            <span className="landing-v2-eyebrow">
-              Remote jobs, free to apply
-            </span>
+            <span className="landing-v2-eyebrow">{tx("hero.eyebrow")}</span>
             <h1>
-              Find your next
+              {tx("hero.titleA")}
               <br />
-              <em>remote job.</em>
+              <em>{tx("hero.titleB")}</em>
             </h1>
-            <p>
-              Browse real remote roles in support, admin, tech and more. Free
-              for candidates: we never ask candidates for money at any stage.
-            </p>
+            <p>{tx("hero.sub")}</p>
             <form
               className="landing-v2-form"
               onSubmit={submitSearch}
@@ -305,7 +309,7 @@ export function LandingPage() {
                   name="q"
                   value={keyword}
                   onChange={(event) => setKeyword(event.target.value)}
-                  placeholder="Job title or keyword..."
+                  placeholder={tx("hero.searchPlaceholder")}
                   aria-label="Job title or keyword"
                   style={{ marginTop: 0 }}
                 />
@@ -314,7 +318,7 @@ export function LandingPage() {
                 type="submit"
                 className="landing-v2-button landing-v2-button-dark"
               >
-                <Search size={15} /> Search
+                <Search size={15} /> {tx("hero.searchButton")}
               </button>
             </form>
             <div
@@ -352,14 +356,8 @@ export function LandingPage() {
               ))}
             </div>
             <div className="landing-v2-hero-actions">
-              <Link
-                href="/careers"
-                className="landing-v2-button landing-v2-button-dark"
-              >
-                Browse jobs <ArrowUpRight size={16} aria-hidden="true" />
-              </Link>
               <a href="#how-applying-works" className="landing-v2-text-link">
-                How applying works <ArrowRight size={16} />
+                {tx("hero.howApplying")} <ArrowRight size={16} />
               </a>
             </div>
           </div>
@@ -408,69 +406,6 @@ export function LandingPage() {
         </section>
 
         <ClientMarquee />
-
-        <section className="landing-v2-section landing-v2-categories" id="work">
-          <div className="landing-v2-section-heading">
-            <div>
-              <span className="landing-v2-eyebrow">
-                <i /> Browse by category
-              </span>
-              <h2>
-                Different work.
-                <br />
-                <em>Same standard.</em>
-              </h2>
-            </div>
-            <p>
-              Pick a category to see the kind of remote roles you can apply
-              for — in support, admin, tech and more. Every application is
-              free, and you track it from one portal.
-            </p>
-          </div>
-          <div className="landing-v2-category-grid">
-            {categories.map((category) => {
-              const hasEnoughRoles =
-                (departmentCounts.get(category.departmentSlug) ?? 0) >=
-                MIN_ROLES_PER_CATEGORY;
-              const href = hasEnoughRoles
-                ? `/careers/category/${category.departmentSlug}`
-                : "/careers";
-              return (
-              <Link
-                href={href}
-                className="landing-v2-category"
-                key={category.title}
-                aria-label={
-                  hasEnoughRoles
-                    ? `Browse ${category.title} jobs`
-                    : "Browse all jobs"
-                }
-                style={{
-                  display: "block",
-                  textDecoration: "none",
-                  color: "inherit",
-                }}
-              >
-                <img src={category.image} alt="" />
-                <div className="landing-v2-category-body">
-                  <span>{category.meta}</span>
-                  <h3>{category.title}</h3>
-                  <p>{category.copy}</p>
-                  <span
-                    className="landing-v2-text-link"
-                    style={{ marginTop: 14 }}
-                    aria-hidden="true"
-                  >
-                    {hasEnoughRoles ? category.cta : "Browse all jobs"}{" "}
-                    <ArrowRight size={14} aria-hidden="true" />
-                  </span>
-                  <ArrowUpRight size={19} aria-hidden="true" />
-                </div>
-              </Link>
-              );
-            })}
-          </div>
-        </section>
 
         <section className="landing-v2-split" id="employers">
           <div className="landing-v2-split-image">

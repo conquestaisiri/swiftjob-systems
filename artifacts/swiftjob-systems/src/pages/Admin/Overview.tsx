@@ -2,13 +2,9 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import {
   AlertCircle,
-  Briefcase,
+  Check,
   ClipboardList,
-  Link2,
   Loader2,
-  Mail,
-  Send,
-  WalletCards,
 } from "lucide-react";
 import { adminFetch } from "@/lib/adminApi";
 import { AnalyticsInsights } from "@/pages/Admin/AnalyticsInsights";
@@ -43,18 +39,6 @@ interface SendStatus {
   sentToday: number;
   remaining: number;
 }
-
-const QUICK_LINKS = [
-  {
-    href: "/admin/applications",
-    label: "Review applications",
-    icon: ClipboardList,
-  },
-  { href: "/admin/referrals", label: "Manage referrals", icon: Link2 },
-  { href: "/admin/candidate-referrals", label: "Referral rewards", icon: WalletCards },
-  { href: "/admin/contacts", label: "Contacts", icon: Mail },
-  { href: "/admin/jobs", label: "Jobs", icon: Briefcase },
-];
 
 export function Overview() {
   const [loading, setLoading] = useState(true);
@@ -254,23 +238,33 @@ export function Overview() {
       </div>
 
       <div className="overview-section">
-        <h3>Quick actions</h3>
-        <div className="overview-quick-row">
-          {QUICK_LINKS.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="overview-quick-link"
-            >
-              <item.icon size={16} />
-              {item.label}
-            </Link>
-          ))}
-          <Link href="/admin/mail" className="overview-quick-link">
-            <Send size={16} />
-            Send mail
-          </Link>
-        </div>
+        <h3>Needs attention</h3>
+        {(byStatus.New ?? 0) > 0 ||
+        (byStatus.Reviewing ?? 0) > 0 ||
+        (byStatus.Shortlisted ?? 0) > 0 ? (
+          <div className="overview-quick-row">
+            {(byStatus.New ?? 0) > 0 && (
+              <Link href="/admin/applications" className="overview-quick-link">
+                <ClipboardList size={16} />
+                {byStatus.New} new application{(byStatus.New ?? 0) === 1 ? "" : "s"} to review
+              </Link>
+            )}
+            {(byStatus.Reviewing ?? 0) > 0 && (
+              <Link href="/admin/applications" className="overview-quick-link">
+                <AlertCircle size={16} />
+                {byStatus.Reviewing} in review
+              </Link>
+            )}
+            {(byStatus.Shortlisted ?? 0) > 0 && (
+              <Link href="/admin/applications" className="overview-quick-link">
+                <Check size={16} />
+                {byStatus.Shortlisted} shortlisted — assessments unlocked
+              </Link>
+            )}
+          </div>
+        ) : (
+          <p className="overview-empty-line">Nothing needs attention right now.</p>
+        )}
       </div>
 
       <AnalyticsInsights />

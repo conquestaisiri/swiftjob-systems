@@ -1,4 +1,7 @@
+import { useEffect, useState } from "react";
 import { ArrowUpRight, Phone } from "lucide-react";
+import { translate } from "@/lib/i18n";
+import { getStoredLanguage, LOCALE_CHANGE_EVENT } from "@/lib/locale";
 import { Link } from "wouter";
 import {
   CAREERS_EMAIL,
@@ -8,6 +11,17 @@ import {
 } from "@/lib/contact";
 
 export function SiteFooter({ candidateSignedIn = false }: { candidateSignedIn?: boolean }) {
+  const [lang, setLang] = useState<string>(() => getStoredLanguage());
+  useEffect(() => {
+    const sync = () => setLang(getStoredLanguage());
+    window.addEventListener(LOCALE_CHANGE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  const tx = (key: Parameters<typeof translate>[1]) => translate(lang, key);
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
@@ -20,7 +34,7 @@ export function SiteFooter({ candidateSignedIn = false }: { candidateSignedIn?: 
             <img src="/swiftjob-mark-light.png?v=supplied-20260912" alt="" className="site-footer-logo" />
             <span>SwiftJob</span>
           </Link>
-          <p>Find your next remote job. Free for candidates - we never ask candidates for money.</p>
+          <p>{tx("footer.tagline")}</p>
           <div className="site-footer-contact-links">
             <a href={`mailto:${CAREERS_EMAIL}`} className="site-footer-email">
               {CAREERS_EMAIL}
@@ -37,9 +51,8 @@ export function SiteFooter({ candidateSignedIn = false }: { candidateSignedIn?: 
         </div>
 
         <nav className="site-footer-column" aria-labelledby="site-footer-heading-explore">
-          <h2 id="site-footer-heading-explore" className="site-footer-label">Explore</h2>
+          <h2 id="site-footer-heading-explore" className="site-footer-label">{tx("footer.explore")}</h2>
           <Link href="/careers">Jobs</Link>
-          <a href="/#work">Categories</a>
           <a href="/#process">How it works</a>
           <Link href="/for-employers">For employers</Link>
           <a href="/#contact">Contact</a>
@@ -48,7 +61,7 @@ export function SiteFooter({ candidateSignedIn = false }: { candidateSignedIn?: 
         </nav>
 
         <nav className="site-footer-column" aria-labelledby="site-footer-heading-for-candidates">
-          <h2 id="site-footer-heading-for-candidates" className="site-footer-label">For candidates</h2>
+          <h2 id="site-footer-heading-for-candidates" className="site-footer-label">{tx("footer.forCandidates")}</h2>
           <Link href="/careers">Browse jobs</Link>
           <Link href={candidateSignedIn ? "/candidate/applications" : "/login"}>
             {candidateSignedIn ? "My candidate portal" : "Sign in"}
@@ -57,7 +70,7 @@ export function SiteFooter({ candidateSignedIn = false }: { candidateSignedIn?: 
         </nav>
 
         <div className="site-footer-column site-footer-cta-column">
-          <h2 className="site-footer-label">For employers</h2>
+          <h2 className="site-footer-label">{tx("footer.forEmployers")}</h2>
           <p>Hiring remotely? Tell us about the role.</p>
           <Link href="/for-employers" className="site-footer-cta">
             For employers <ArrowUpRight size={15} aria-hidden="true" />

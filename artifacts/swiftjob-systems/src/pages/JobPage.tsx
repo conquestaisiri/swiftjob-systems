@@ -24,6 +24,7 @@ import { parseDateOnly } from "@/lib/utils";
 import { applicationQuestionsForJob } from "@/lib/applicationQuestions";
 import { trackClientEvent } from "@/lib/tracking";
 import { jobPostingJsonLd } from "@/lib/structuredData";
+import { SavedJobsButton } from "@/components/SavedJobsButton";
 
 const TIMEZONES = [
   "UTC-12:00",
@@ -610,6 +611,7 @@ export function JobPage() {
         position: job.title,
         job: job.slug,
         email: form.email.trim(),
+        name: form.fullName.trim(),
       });
       if (json.referenceCode) params.set("ref", json.referenceCode);
       const campaignSlug =
@@ -716,6 +718,7 @@ export function JobPage() {
               </div>
             </div>
             <div className="job-header-actions">
+              <SavedJobsButton slug={job.slug} title={job.title} />
               <a href="#apply" className="button button-mint" onClick={scrollToForm}>
                 Apply now <ArrowUpRight size={17} />
               </a>

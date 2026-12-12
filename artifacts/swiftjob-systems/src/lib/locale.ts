@@ -28,7 +28,7 @@ export interface LocaleInfo {
 }
 
 export interface LocaleChangeDetail {
-  locale: LocaleId;
+  locale: LocaleId | string;
 }
 
 export interface SalaryDisplayInput {
@@ -162,8 +162,11 @@ export function detectLocale(): LocaleId {
  * detail { locale } so switchers and formatted amounts can update without
  * a page reload. Invalid values are ignored.
  */
-export function setLocale(locale: LocaleId): void {
-  if (!isLocaleId(locale) || typeof window === "undefined") {
+export function setLocale(locale: string): void {
+  if (
+    (!isLocaleId(locale) && !isLanguageCode(locale)) ||
+    typeof window === "undefined"
+  ) {
     return;
   }
   try {
@@ -299,4 +302,78 @@ export function salaryCurrenciesDiffer(
   const resolvedLocale = resolveLocale(locale);
   const localeCurrency = LOCALES[resolvedLocale].currency;
   return normalizeCurrency(salary.currency, localeCurrency) !== localeCurrency;
+}
+
+/**
+ * Selectable UI languages (owner requirement: 120+ languages, label is
+ * "Language" not "Region"). Chrome translations exist for the major
+ * languages in lib/i18n.ts; every language below is selectable and
+ * persisted, with English fallback for strings not yet translated.
+ */
+export const LANGUAGE_CODES: readonly string[] = [
+  "en", "es", "fr", "de", "pt", "it",
+  "nl", "sv", "da", "no", "nb", "nn",
+  "fi", "pl", "cs", "sk", "hu", "ro",
+  "bg", "hr", "sr", "sl", "et", "lt",
+  "lv", "el", "tr", "ru", "uk", "be",
+  "mk", "sq", "bs", "az", "kk", "uz",
+  "ky", "tg", "mn", "ka", "hy", "he",
+  "ar", "fa", "ur", "ps", "ku", "hi",
+  "bn", "ta", "te", "mr", "gu", "pa",
+  "kn", "ml", "si", "ne", "th", "vi",
+  "zh", "ja", "ko", "id", "ms", "tl",
+  "fil", "sw", "am", "ha", "yo", "ig",
+  "zu", "xh", "af", "eu", "ca", "gl",
+  "cy", "ga", "gd", "br", "lb", "mt",
+  "is", "fo", "mi", "haw", "sm", "to",
+  "fj", "la", "sa", "my", "km", "lo",
+  "bo", "ug", "tt", "ba", "ce", "av",
+  "os", "sah", "tyv", "se", "sma", "smj",
+  "sms", "smn", "fit", "kj", "krl", "udm",
+  "kom", "mdf", "myv", "lez", "kbd", "inh",
+  "lbe", "alt", "vep", "vot", "izh", "olo",
+  "vro", "fkv", "dz", "st", "tn", "ts",
+  "nr", "ss", "ve", "wo", "ff", "bm",
+  "mad", "tet", "chr", "iu", "oj", "cr",
+  "mic", "atj", "shn", "ii", "yi", "dv",
+  "tk", "ty", "bi", "hif", "new", "awa",
+  "mai", "raj", "bho", "mag", "pcm", "kha",
+  "lus", "nso", "sot",
+];
+
+export function isLanguageCode(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    (LANGUAGE_CODES as readonly string[]).includes(value.trim().toLowerCase())
+  );
+}
+
+/** Base language of the stored preference (e.g. "es" from "es-ES"/"es"). */
+export function getStoredLanguage(): string {
+  if (typeof window !== "undefined") {
+    try {
+      const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
+      const base = stored?.trim().toLowerCase().split(/[-_]/)[0];
+      if (base && (LANGUAGE_CODES as readonly string[]).includes(base)) {
+        return base;
+      }
+      if (stored && isLocaleId(stored.trim())) {
+        return "en";
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return "en";
+}
+
+/** English display name for a language code, via Intl when available. */
+export function getLanguageLabel(code: string): string {
+  try {
+    const name = new Intl.DisplayNames(["en"], { type: "language" }).of(code);
+    if (name && name !== code) return name;
+  } catch {
+    // fall through to the raw code
+  }
+  return code;
 }

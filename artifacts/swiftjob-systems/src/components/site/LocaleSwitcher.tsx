@@ -1,42 +1,59 @@
-import { useEffect, useId, useState, type ChangeEvent } from "react";
+import { useEffect, useId, useMemo, useState, type ChangeEvent } from "react";
 
 import {
-  detectLocale,
+  getLanguageLabel,
+  isLanguageCode,
   isLocaleId,
+  LANGUAGE_CODES,
   LOCALES,
   LOCALE_CHANGE_EVENT,
   LOCALE_IDS,
+  LOCALE_STORAGE_KEY,
   setLocale,
   type LocaleChangeDetail,
-  type LocaleId,
 } from "@/lib/locale";
 
 export interface LocaleSwitcherProps {
   className?: string;
 }
 
+function readStoredValue(): string {
+  try {
+    return window.localStorage.getItem(LOCALE_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 /**
- * Compact locale/currency selector. Changing the value persists the
- * locale (localStorage + cookie via setLocale) and updates every mounted
- * switcher through the "sj-locale-change" event, with no page reload.
- * Styles live in the .locale-switcher block at the end of index.css.
+ * Language selector (120+ languages). The four English locales come first
+ * (they also drive currency); every other entry is a UI language. Choice
+ * persists via setLocale (localStorage + cookie) and syncs across mounted
+ * switchers through the "sj-locale-change" event. Styles live in the
+ * .locale-switcher block at the end of index.css.
  */
 export function LocaleSwitcher({ className }: LocaleSwitcherProps) {
   const selectId = `sj-locale-${useId().replace(/:/g, "")}`;
-  const [locale, setLocaleState] = useState<LocaleId>(() => detectLocale());
+  const [value, setValue] = useState<string>(() => readStoredValue());
+  const languageOptions = useMemo(
+    () =>
+      LANGUAGE_CODES.filter((code) => code !== "en").map((code) => ({
+        code,
+        label: getLanguageLabel(code),
+      })),
+    [],
+  );
 
   useEffect(() => {
     const syncFromEvent = (event: Event) => {
       const detail = (event as CustomEvent<LocaleChangeDetail>).detail;
-      if (detail && isLocaleId(detail.locale)) {
-        setLocaleState(detail.locale);
+      if (detail?.locale) {
+        setValue(String(detail.locale));
         return;
       }
-      setLocaleState(detectLocale());
+      setValue(readStoredValue());
     };
-    const syncFromStorage = () => {
-      setLocaleState(detectLocale());
-    };
+    const syncFromStorage = () => setValue(readStoredValue());
     window.addEventListener(LOCALE_CHANGE_EVENT, syncFromEvent);
     window.addEventListener("storage", syncFromStorage);
     return () => {
@@ -47,34 +64,40 @@ export function LocaleSwitcher({ className }: LocaleSwitcherProps) {
 
   const handleChange = (event: ChangeEvent<HTMLSelectElement>) => {
     const next = event.target.value;
-    if (!isLocaleId(next)) {
+    if (!isLocaleId(next) && !isLanguageCode(next)) {
       return;
     }
-    // Persists to localStorage + cookie and dispatches sj-locale-change,
-    // which also syncs any other mounted switcher. No reload needed.
     setLocale(next);
-    setLocaleState(next);
+    setValue(next);
   };
+
+  const displayValue =
+    value && (isLocaleId(value) || isLanguageCode(value)) ? value : "en-US";
 
   return (
     <div className={className ? `locale-switcher ${className}` : "locale-switcher"}>
       <label htmlFor={selectId} className="locale-switcher-label">
-        <span className="sr-only">Language and currency</span>
+        <span className="sr-only">Language</span>
         <span className="locale-switcher-label-text" aria-hidden="true">
-          Region
+          Language
         </span>
       </label>
       <select
         id={selectId}
         className="locale-switcher-select"
-        value={locale}
+        value={displayValue}
         onChange={handleChange}
         data-testid="locale-switcher"
-        title={LOCALES[locale].label}
+        title="Language"
       >
         {LOCALE_IDS.map((id) => (
           <option key={id} value={id}>
             {LOCALES[id].label} ({LOCALES[id].currency})
+          </option>
+        ))}
+        {languageOptions.map(({ code, label }) => (
+          <option key={code} value={code}>
+            {label}
           </option>
         ))}
       </select>

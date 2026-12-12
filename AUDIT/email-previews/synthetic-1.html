@@ -3,74 +3,177 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Your Sign-In Link</title>
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
+  <style>
+    .email-body { background: #F7F7F4 !important; color: #253029 !important; }
+    .email-card, .email-surface { background: #FFFFFF !important; border-color: #DFE6DC !important; }
+    .email-message { background: #F7F7F4 !important; border-color: #DFE6DC !important; }
+    .email-content { background: #FFFFFF !important; color: #253029 !important; }
+    .email-section-title { color: #10251D !important; }
+    .email-copy { color: #253029 !important; }
+    .email-muted { color: #66706A !important; }
+    .email-table { border-color: #DFE6DC !important; }
+    .email-table-label { background-color: #F7F7F4 !important; color: #10251D !important; }
+    .email-table-value { background: #FFFFFF !important; color: #253029 !important; }
+    .email-link { color: #49634B !important; }
+    .email-content a:not(.email-button) { color: #49634B !important; }
+    .email-callout-body { color: #253029 !important; }
+    .email-callout-info, .email-callout-success { background: #E8EFE4 !important; }
+    .email-callout-warning { background: #FEF3C7 !important; }
+    .email-callout-error { background: #FEE2E2 !important; }
+    .email-step { color: #253029 !important; }
+    .email-status-box { background: #F7F7F4 !important; border-color: #DFE6DC !important; }
+    .email-status-label { color: #66706A !important; }
+    .email-status-value { color: #253029 !important; }
+    .email-code { background: #F7F7F4 !important; color: #253029 !important; }
+    .email-logo-bar { background: #FFFFFF !important; }
+    .email-logo-image { display: inline-block !important; }
+    .email-button { background: #49634B !important; color: #FFFFFF !important; }
+    /* Gmail iOS fully inverts colors and does not apply prefers-color-scheme.
+       These Gmail-only blend layers preserve the approved label swatch/text. */
+    u + .body .gmail-blend-screen { background: #000000; mix-blend-mode: screen; }
+    u + .body .gmail-blend-difference { background: #000000; mix-blend-mode: difference; }
+    u + .body .email-table-label {
+      background-color: #EEF9F0 !important;
+      background-image: linear-gradient(#EEF9F0, #EEF9F0) !important;
+    }
+    @media only screen and (max-width: 620px) {
+      .email-shell { padding: 12px 6px !important; }
+      .email-logo-bar, .email-header, .email-content, .email-footer { padding-left: 20px !important; padding-right: 20px !important; }
+      .email-content { padding-top: 24px !important; padding-bottom: 24px !important; }
+    }
+    @media (prefers-color-scheme: dark) {
+      .email-body { background: #0F1713 !important; color: #EFF7F0 !important; }
+      .email-card, .email-content, .email-surface, .email-table-value { background: #17221C !important; border-color: #2E4336 !important; }
+      .email-section-title { color: #DCEBD9 !important; }
+      .email-copy, .email-callout-body, .email-step { color: #EFF7F0 !important; }
+      .email-muted { color: #BAC8BE !important; }
+      .email-table { border-color: #2E4336 !important; }
+      .email-header { background: #EEF9F0 !important; border-bottom: 1px solid #D5E9D8 !important; }
+      .email-header h1 { color: #10251D !important; }
+      .email-header p { color: #49634B !important; }
+      .email-table-label { background: #EEF9F0 !important; color: #10251D !important; }
+      .email-link { color: #B9D7B4 !important; }
+      .email-content a:not(.email-button) { color: #B9D7B4 !important; }
+      .email-logo-bar { background: #17221C !important; border-bottom-color: #8BB58D !important; }
+      .email-button { background: #A9C7A6 !important; color: #10251D !important; }
+      .email-callout { background: #20342A !important; border-left-color: #8BB58D !important; }
+      .email-callout-info, .email-callout-success { background: #20342A !important; }
+      .email-callout-warning { background: #3B2F18 !important; border-left-color: #E0A84F !important; }
+      .email-callout-error { background: #3D2424 !important; border-left-color: #E78E8E !important; }
+      .email-callout-title { color: #B9D7B4 !important; }
+      .email-callout-warning .email-callout-title { color: #F3C56E !important; }
+      .email-callout-error .email-callout-title { color: #FFB0B0 !important; }
+      .email-content [style*="background: #F7F7F4"]:not(.email-table-label) { background: #203128 !important; }
+      .email-message { background: #203128 !important; border-color: #2E4336 !important; }
+      .email-status-box { background: #203128 !important; border-color: #2E4336 !important; }
+      .email-status-label { color: #BAC8BE !important; }
+      .email-status-value, .email-status-reviewing { color: #EFF7F0 !important; }
+      .email-status-shortlisted { color: #D6C7FF !important; }
+      .email-status-rejected { color: #FFB0B0 !important; }
+      .email-status-hired { color: #B9E5D8 !important; }
+      .email-code { background: #203128 !important; color: #EFF7F0 !important; }
+      .email-content [style*="border: 1px solid #DFE6DC"],
+      .email-content [style*="border-top: 1px solid #DFE6DC"] { border-color: #2E4336 !important; }
+      .email-content hr[style*="border-top: 1px solid #DFE6DC"] { border-top-color: #2E4336 !important; }
+      .email-content [style*="color: #66706A"] { color: #BAC8BE !important; }
+      .email-content [style*="color: #10251D"]:not(.email-table-label) { color: #DCEBD9 !important; }
+      .email-content [style*="color: #49634B"] { color: #B9D7B4 !important; }
+    }
+    [data-ogsc] .email-body, [data-ogsb] .email-body { background: #0F1713 !important; color: #EFF7F0 !important; }
+    [data-ogsc] .email-card, [data-ogsb] .email-card,
+    [data-ogsc] .email-content, [data-ogsb] .email-content,
+    [data-ogsc] .email-surface, [data-ogsb] .email-surface { background: #17221C !important; border-color: #2E4336 !important; color: #EFF7F0 !important; }
+    [data-ogsc] .email-header, [data-ogsb] .email-header { background: #EEF9F0 !important; border-bottom-color: #D5E9D8 !important; }
+    [data-ogsc] .email-header h1, [data-ogsb] .email-header h1 { color: #10251D !important; }
+    [data-ogsc] .email-header p, [data-ogsb] .email-header p { color: #49634B !important; }
+    [data-ogsc] .email-message, [data-ogsb] .email-message { background: #203128 !important; border-color: #2E4336 !important; }
+    [data-ogsc] .email-status-box, [data-ogsb] .email-status-box { background: #203128 !important; border-color: #2E4336 !important; }
+    [data-ogsc] .email-status-label, [data-ogsb] .email-status-label { color: #BAC8BE !important; }
+    [data-ogsc] .email-status-value, [data-ogsb] .email-status-value,
+    [data-ogsc] .email-status-reviewing, [data-ogsb] .email-status-reviewing { color: #EFF7F0 !important; }
+    [data-ogsc] .email-status-shortlisted, [data-ogsb] .email-status-shortlisted { color: #D6C7FF !important; }
+    [data-ogsc] .email-status-rejected, [data-ogsb] .email-status-rejected { color: #FFB0B0 !important; }
+    [data-ogsc] .email-status-hired, [data-ogsb] .email-status-hired { color: #B9E5D8 !important; }
+    [data-ogsc] .email-code, [data-ogsb] .email-code { background: #203128 !important; color: #EFF7F0 !important; }
+    [data-ogsc] .email-callout, [data-ogsb] .email-callout { background: #20342A !important; border-left-color: #8BB58D !important; }
+    [data-ogsc] .email-callout-title, [data-ogsb] .email-callout-title { color: #B9D7B4 !important; }
+    [data-ogsc] .email-callout-warning, [data-ogsb] .email-callout-warning { background: #3B2F18 !important; border-left-color: #E0A84F !important; }
+    [data-ogsc] .email-callout-warning .email-callout-title, [data-ogsb] .email-callout-warning .email-callout-title { color: #F3C56E !important; }
+    [data-ogsc] .email-callout-error, [data-ogsb] .email-callout-error { background: #3D2424 !important; border-left-color: #E78E8E !important; }
+    [data-ogsc] .email-callout-error .email-callout-title, [data-ogsb] .email-callout-error .email-callout-title { color: #FFB0B0 !important; }
+    [data-ogsc] .email-button, [data-ogsb] .email-button { background: #A9C7A6 !important; color: #10251D !important; }
+    [data-ogsc] .email-logo-bar, [data-ogsb] .email-logo-bar { background: #17221C !important; border-bottom-color: #8BB58D !important; }
+    [data-ogsc] .email-copy, [data-ogsb] .email-copy,
+    [data-ogsc] .email-callout-body, [data-ogsb] .email-callout-body,
+    [data-ogsc] .email-step, [data-ogsb] .email-step { color: #EFF7F0 !important; }
+    [data-ogsc] .email-muted, [data-ogsb] .email-muted { color: #BAC8BE !important; }
+    [data-ogsc] .email-section-title, [data-ogsb] .email-section-title { color: #DCEBD9 !important; }
+    [data-ogsc] .email-table, [data-ogsb] .email-table { border-color: #2E4336 !important; }
+    [data-ogsc] .email-table-label, [data-ogsb] .email-table-label { background: #EEF9F0 !important; color: #10251D !important; }
+    [data-ogsc] .email-table-value, [data-ogsb] .email-table-value { background: #17221C !important; color: #EFF7F0 !important; }
+    [data-ogsc] .email-link, [data-ogsb] .email-link,
+    [data-ogsc] .email-content a:not(.email-button), [data-ogsb] .email-content a:not(.email-button) { color: #B9D7B4 !important; }
+  </style>
+  <title>New Application Received</title>
 </head>
-<body style="margin:0; padding:0; background:#F7F7F4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #253029;">
-  <div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">Your secure sign-in link for the SwiftJob candidate portal</div>
+<body class="email-body body" bgcolor="#F7F7F4" style="margin:0; padding:0; background:#F7F7F4; color-scheme:light dark; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #253029;">
+  <div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">New application received for Survey / Micro-Task Specialist</div>
 
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F7F7F4; padding: 24px 12px;">
+  <table class="email-shell" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F7F7F4" style="background:#F7F7F4; padding: 24px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 600px; width: 100%; background:#FFFFFF; border-radius: 14px; overflow: hidden; border: 1px solid #DFE6DC;">
+        <table class="email-card email-surface" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" style="max-width: 600px; width: 100%; background:#FFFFFF; border-radius: 14px; overflow: hidden; border: 1px solid #DFE6DC;">
           <tr>
-            <td style="background:#EEF2EB; padding: 20px 32px; text-align: center; border-bottom: 3px solid #49634B;">
-              <img src="http://127.0.0.1:4179/swiftjob-mark.png" alt="SwiftJob" width="112" style="max-width: 112px; height: auto; border: 0; display: inline-block;" />
+            <td class="email-logo-bar" bgcolor="#FFFFFF" style="background:#FFFFFF; background-color:#FFFFFF; padding: 20px 32px; text-align: center; border-bottom: 3px solid #49634B;">
+              <img class="email-logo-image" src="https://swiftjob.online/swiftjob-email-lockup.png?v=white-lockup-20260924" alt="SwiftJob" width="220" style="display:inline-block;max-width:220px;height:auto;border:0;border-radius:10px;background:#FFFFFF;" />
             </td>
           </tr>
           <tr>
-            <td style="background:#10251D; padding: 28px 32px; text-align: center;">
-              <h1 style="margin: 0; color: #FFFFFF; font-size: 24px; font-weight: 700; letter-spacing: -0.2px;">Your Sign-In Link</h1>
-              <p style="margin: 8px 0 0; color: #D9E6D2; font-size: 14px;">SwiftJob candidate portal</p>
+            <td class="email-header" bgcolor="#10251D" style="background:#10251D; padding: 28px 32px; text-align: center;">
+              <h1 style="margin: 0; color: #FFFFFF; font-size: 24px; font-weight: 700; letter-spacing: -0.2px;">New Application Received</h1>
+              <p style="margin: 8px 0 0; color: #D9E6D2; font-size: 14px;">ConQuest Aisiri — Survey / Micro-Task Specialist</p>
             </td>
           </tr>
           <tr>
-            <td style="padding: 32px;">
-
-    <p style="margin: 0 0 12px; font-size: 15px;">Hi there,</p>
-    <p style="margin: 0 0 12px; font-size: 15px;">You requested a secure sign-in link for your SwiftJob candidate portal. Click the button below to sign in and view your applications.</p>
-
-
+            <td class="email-content email-surface" bgcolor="#FFFFFF" style="background:#FFFFFF; padding: 32px;">
+              
+    <p class="email-copy" style="margin:0 0 16px;color:#253029;font-size:15px;line-height:1.7;">A new application is ready for review.</p>
+    
+    <table class="email-table" role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse; margin: 16px 0; border: 1px solid #DFE6DC; border-radius: 8px; overflow: hidden;">
+      
+    <tr>
+      <td class="email-table-label" style="padding: 10px 16px; border-top: 1px solid #DFE6DC; width: 40%; font-weight: 600; color: #10251D; font-size: 13px; background: #F7F7F4; background-image: linear-gradient(#EEF9F0, #EEF9F0); vertical-align: top;"><div class="gmail-blend-screen"><div class="gmail-blend-difference">Candidate</div></div></td>
+      <td class="email-table-value" style="padding: 10px 16px; border-top: 1px solid #DFE6DC; font-size: 13px; color: #253029; vertical-align: top;">ConQuest Aisiri</td>
+    </tr>
+    <tr>
+      <td class="email-table-label" style="padding: 10px 16px; border-top: 1px solid #DFE6DC; width: 40%; font-weight: 600; color: #10251D; font-size: 13px; background: #F7F7F4; background-image: linear-gradient(#EEF9F0, #EEF9F0); vertical-align: top;"><div class="gmail-blend-screen"><div class="gmail-blend-difference">Role</div></div></td>
+      <td class="email-table-value" style="padding: 10px 16px; border-top: 1px solid #DFE6DC; font-size: 13px; color: #253029; vertical-align: top;">Survey / Micro-Task Specialist</td>
+    </tr>
+    <tr>
+      <td class="email-table-label" style="padding: 10px 16px; border-top: 1px solid #DFE6DC; width: 40%; font-weight: 600; color: #10251D; font-size: 13px; background: #F7F7F4; background-image: linear-gradient(#EEF9F0, #EEF9F0); vertical-align: top;"><div class="gmail-blend-screen"><div class="gmail-blend-difference">Application ID</div></div></td>
+      <td class="email-table-value" style="padding: 10px 16px; border-top: 1px solid #DFE6DC; font-size: 13px; color: #253029; vertical-align: top;">52ea9e46-6d82-491d-b90b-ab8e6dd5058d</td>
+    </tr>
+    </table>
+    <p class="email-muted" style="margin:0 0 16px;color:#66706A;font-size:13px;line-height:1.6;">The candidate's application and resume are available in the authorized admin record.</p>
+    
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 24px 0;">
       <tr>
         <td align="center">
-          <a href="http://127.0.0.1:4179/login/confirm?token=574f39ebeda0c6b7e5f95349791386dde9c1d942b67d8c4342966f9cdeee304d" style="display: inline-block; background:#49634B; color: #FFFFFF; padding: 14px 36px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 16px; letter-spacing: 0.2px;">Sign in to my portal</a>
+          <a class="email-button" href="https://swiftjob.online/admin/applications?search=52ea9e46-6d82-491d-b90b-ab8e6dd5058d" style="display: inline-block; background:#49634B; color: #FFFFFF; padding: 14px 36px; border-radius: 8px; text-decoration: none; font-weight: 700; font-size: 16px; letter-spacing: 0.2px;">Review application</a>
         </td>
       </tr>
     </table>
-
-
-    <div style="background:#FEF3C7; border-left: 4px solid #D97706; border-radius: 8px; padding: 16px 20px; margin: 20px 0;">
-      <p style="margin: 0 0 4px; color: #B45309; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">This link expires in 15 minutes</p>
-      <div style="margin: 0; font-size: 14px; color: #253029;">
-      For your security, this link is single-use and valid for <strong>15 minutes</strong>. If it expires, simply request a new one on the sign-in page.
-    </div>
-    </div>
-
-    <h2 style="margin: 28px 0 12px; color: #10251D; font-size: 16px; font-weight: 700;">How signing in works</h2>
-    <ol style="margin: 0; padding: 0; list-style: none;">
-      <li style="margin-bottom: 10px; font-size: 14px; color: #253029;">
-        <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background:#49634B; color: #FFFFFF; font-size: 12px; font-weight: 700; margin-right: 10px;">1</span>Click the button above (or the link below).
-      </li>
-      <li style="margin-bottom: 10px; font-size: 14px; color: #253029;">
-        <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background:#49634B; color: #FFFFFF; font-size: 12px; font-weight: 700; margin-right: 10px;">2</span>You'll be signed in automatically — no password needed.
-      </li>
-      <li style="margin-bottom: 10px; font-size: 14px; color: #253029;">
-        <span style="display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background:#49634B; color: #FFFFFF; font-size: 12px; font-weight: 700; margin-right: 10px;">3</span>You'll land on your applications page where you can view your status.
-      </li></ol>
-
-    <p style="font-size: 13px; color: #66706A; word-break: break-all; margin: 16px 0 0;">If the button doesn't work, copy this link into your browser:<br><a href="http://127.0.0.1:4179/login/confirm?token=574f39ebeda0c6b7e5f95349791386dde9c1d942b67d8c4342966f9cdeee304d" style="color: #49634B;">http://127.0.0.1:4179/login/confirm?token=574f39ebeda0c6b7e5f95349791386dde9c1d942b67d8c4342966f9cdeee304d</a></p>
-
-    <hr style="border: none; border-top: 1px solid #DFE6DC; margin: 24px 0;">
-
-    <p style="font-size: 13px; color: #66706A; margin: 0;">If you didn't request this link, you can safely ignore this email — no action is needed.</p>
-
+  
             </td>
           </tr>
           <tr>
-            <td style="background:#10251D; padding: 24px 32px; text-align: center;">
+            <td class="email-footer" bgcolor="#10251D" style="background:#10251D; padding: 24px 32px; text-align: center;">
               <p style="margin: 0 0 4px; color: #FFFFFF; font-size: 14px; font-weight: 600;">SwiftJob</p>
-              <p style="margin: 0 0 12px; color: #D9E6D2; font-size: 12px;">100% remote roles · work from anywhere</p>
-              <a href="http://127.0.0.1:4179" style="color: #D9E6D2; font-size: 12px; text-decoration: underline;">SwiftJob website</a>
+              
+              <p style="margin: 0 0 12px; color: #D9E6D2; font-size: 12px;">Remote opportunities with SwiftJob</p>
+              <a href="https://swiftjob.online" style="color: #D9E6D2; font-size: 12px; text-decoration: underline;">SwiftJob website</a>
             </td>
           </tr>
         </table>

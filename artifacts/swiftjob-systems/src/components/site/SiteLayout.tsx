@@ -3,10 +3,11 @@ import { useLocation, Link } from "wouter";
 import { ArrowUp, ArrowUpRight, ChevronRight, Menu, UserRound, X } from "lucide-react";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { LocaleSwitcher } from "@/components/site/LocaleSwitcher";
+import { translate, type TranslationKey } from "@/lib/i18n";
+import { getStoredLanguage, LOCALE_CHANGE_EVENT } from "@/lib/locale";
 
 const NAV_ITEMS = [
   ["Jobs", "/careers"],
-  ["Categories", "/#work"],
   ["How it works", "/#process"],
   ["For employers", "/for-employers"],
 ] as const;
@@ -24,6 +25,25 @@ export function SiteLayout({ children, title, description, noindex }: SiteLayout
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showTop, setShowTop] = useState(false);
   const [candidateSignedIn, setCandidateSignedIn] = useState(false);
+  const [lang, setLang] = useState<string>(() => getStoredLanguage());
+  useEffect(() => {
+    const sync = () => setLang(getStoredLanguage());
+    window.addEventListener(LOCALE_CHANGE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  const tx = (key: TranslationKey) => translate(lang, key);
+  const navLabel = (href: string, fallback: string) =>
+    href === "/careers"
+      ? tx("nav.jobs")
+      : href === "/#process"
+        ? tx("nav.how")
+        : href === "/for-employers"
+          ? tx("nav.employers")
+          : fallback;
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [location] = useLocation();
 
@@ -152,7 +172,7 @@ export function SiteLayout({ children, title, description, noindex }: SiteLayout
                 aria-current={isNavActive(href) ? "page" : undefined}
                 onClick={() => setMobileOpen(false)}
               >
-                {label}
+                {navLabel(href, label)}
               </a>
             ))}
           </div>
@@ -166,7 +186,7 @@ export function SiteLayout({ children, title, description, noindex }: SiteLayout
               aria-label={candidateSignedIn ? "Open candidate portal" : "Sign in"}
             >
               {candidateSignedIn ? <span className="candidate-nav-avatar" aria-hidden="true"><UserRound size={15} aria-hidden="true" /></span> : null}
-              {candidateSignedIn ? "My account" : "Sign in"}
+              {candidateSignedIn ? tx("nav.myaccount") : tx("nav.signin")}
               <ArrowUpRight size={14} aria-hidden="true" />
             </a>
             <a
@@ -174,7 +194,7 @@ export function SiteLayout({ children, title, description, noindex }: SiteLayout
               href="/careers"
               data-testid="link-browse-jobs"
             >
-              Browse jobs <ArrowUpRight size={15} aria-hidden="true" />
+              {tx("nav.browseJobs")} <ArrowUpRight size={15} aria-hidden="true" />
             </a>
           </div>
 
@@ -201,7 +221,7 @@ export function SiteLayout({ children, title, description, noindex }: SiteLayout
                 aria-current={isNavActive(href) ? "page" : undefined}
                 onClick={() => setMobileOpen(false)}
               >
-                {label}
+                {navLabel(href, label)}
                 <ChevronRight size={17} aria-hidden="true" />
               </a>
             ))}
@@ -209,14 +229,14 @@ export function SiteLayout({ children, title, description, noindex }: SiteLayout
               href={candidateSignedIn ? "/candidate/applications" : "/login"}
               onClick={() => setMobileOpen(false)}
             >
-              {candidateSignedIn ? "My account" : "Sign in"} <ChevronRight size={17} aria-hidden="true" />
+              {candidateSignedIn ? tx("nav.myaccount") : tx("nav.signin")} <ChevronRight size={17} aria-hidden="true" />
             </a>
             <a
               href="/careers"
               className="button button-blue"
               onClick={() => setMobileOpen(false)}
             >
-              Browse jobs <ArrowUpRight size={16} aria-hidden="true" />
+              {tx("nav.browseJobs")} <ArrowUpRight size={16} aria-hidden="true" />
             </a>
           </nav>
         )}
