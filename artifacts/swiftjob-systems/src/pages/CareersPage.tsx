@@ -12,6 +12,7 @@ import {
   X,
   Loader2,
   AlertCircle,
+  Bookmark,
 } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import {
@@ -23,8 +24,13 @@ import {
 import { fetchJobs } from "@/lib/jobsApi";
 import { parseDateOnly } from "@/lib/utils";
 import { CAREERS_EMAIL } from "@/lib/contact";
-
-const JOBS_PER_PAGE = 9;
+import { trackClientEvent } from "@/lib/tracking";
+import { SavedJobsButton } from "@/components/SavedJobsButton";
+import {
+  isSaved,
+  loadSavedJobs,
+  subscribeSavedJobs,
+} from "@/lib/savedJobs";
 
 function formatDate(iso: string) {
   // postedDate is date-only; parse at LOCAL midnight so timezones don't turn
@@ -48,49 +54,71 @@ function formatDate(iso: string) {
 function JobCard({ job }: { job: Job }) {
   const referralCode = new URLSearchParams(window.location.search).get("ref");
   return (
-    <Link
-      href={`/careers/${job.slug}${referralCode ? `?ref=${encodeURIComponent(referralCode)}` : ""}`}
-      className="job-card"
-      data-testid={`job-card-${job.slug}`}
+    <div
+      style={{
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        height: "100%",
+      }}
     >
-      <div className="job-card-header">
-        <div>
-          <span className="job-card-dept">{job.department}</span>
-          <h3 className="job-card-title">{job.title}</h3>
+      <Link
+        href={`/careers/${job.slug}${referralCode ? `?ref=${encodeURIComponent(referralCode)}` : ""}`}
+        className="job-card"
+        aria-label={`View ${job.title} position`}
+        data-testid={`job-card-${job.slug}`}
+        style={{ flex: 1, height: "100%", boxSizing: "border-box" }}
+      >
+        <div className="job-card-header">
+          <div>
+            <span className="job-card-dept">{job.department}</span>
+            <h3 className="job-card-title">{job.title}</h3>
+          </div>
+          <span className="job-card-arrow">
+            <ArrowUpRight size={18} />
+          </span>
         </div>
-        <span className="job-card-arrow">
-          <ArrowUpRight size={18} />
-        </span>
-      </div>
 
-      <p className="job-card-summary">{job.summary}</p>
+        <p className="job-card-summary">{job.summary}</p>
 
-      <div className="job-card-tags">
-        <span className="job-tag job-tag-remote">
-          <MapPin size={11} /> {job.workArrangement}
-        </span>
-        <span className="job-tag">
-          <Briefcase size={11} /> {job.employmentType}
-        </span>
-        <span className="job-tag">
-          <Users size={11} /> {job.experienceLevel}
-        </span>
-        <span className="job-tag">
-          <Clock size={11} /> {job.experience}
-        </span>
-      </div>
+        <div className="job-card-tags">
+          <span className="job-tag job-tag-remote">
+            <MapPin size={11} /> {job.workArrangement}
+          </span>
+          <span className="job-tag">
+            <Briefcase size={11} /> {job.employmentType}
+          </span>
+          <span className="job-tag">
+            <Users size={11} /> {job.experienceLevel}
+          </span>
+          <span className="job-tag">
+            <Clock size={11} /> {job.experience}
+          </span>
+        </div>
 
-      <div className="job-card-footer">
-        <span className="job-card-comp">{job.compensation}</span>
-        <span className="job-card-date">
-          Posted {formatDate(job.postedDate)}
-        </span>
-      </div>
+        <div className="job-card-footer">
+          <span className="job-card-comp">{job.compensation}</span>
+          <span className="job-card-date">
+            Posted {formatDate(job.postedDate)}
+          </span>
+        </div>
 
-      <div className="job-card-cta">
-        View Position <ArrowUpRight size={14} />
+        <div className="job-card-cta">
+          View Position <ArrowUpRight size={14} />
+        </div>
+      </Link>
+      <div
+        style={{
+          position: "absolute",
+          right: 24,
+          bottom: 15,
+          display: "flex",
+          justifyContent: "flex-end",
+        }}
+      >
+        <SavedJobsButton slug={job.slug} title={job.title} />
       </div>
-    </Link>
+    </div>
   );
 }
 
@@ -98,13 +126,26 @@ export function CareersPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(
+    () => new URLSearchParams(window.location.search).get("q") ?? "",
+  );
   const [department, setDepartment] = useState("");
   const [employmentType, setEmploymentType] = useState("");
   const [experienceLevel, setExperienceLevel] = useState("");
   const [workArrangement, setWorkArrangement] = useState("");
-  const [visibleCount, setVisibleCount] = useState(JOBS_PER_PAGE);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [savedSlugs, setSavedSlugs] = useState<ReadonlySet<string>>(
+    () => new Set(loadSavedJobs().map((job) => job.slug)),
+  );
+
+  useEffect(
+    () =>
+      subscribeSavedJobs((jobs) => {
+        setSavedSlugs(new Set(jobs.map((job) => job.slug)));
+      }),
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -149,6 +190,7 @@ export function CareersPage() {
         return false;
       if (workArrangement && job.workArrangement !== workArrangement)
         return false;
+      if (savedOnly && !isSaved(job.slug)) return false;
       return true;
     });
   }, [
@@ -157,11 +199,11 @@ export function CareersPage() {
     employmentType,
     experienceLevel,
     workArrangement,
+    savedOnly,
+    // Re-runs the isSaved() checks above whenever saves change.
+    savedSlugs,
     jobs,
   ]);
-
-  const visible = filtered.slice(0, visibleCount);
-  const hasMore = visibleCount < filtered.length;
 
   const clearFilters = () => {
     setQuery("");
@@ -169,16 +211,50 @@ export function CareersPage() {
     setEmploymentType("");
     setExperienceLevel("");
     setWorkArrangement("");
-    setVisibleCount(JOBS_PER_PAGE);
+    setSavedOnly(false);
   };
 
   const hasActiveFilters =
-    query || department || employmentType || experienceLevel || workArrangement;
+    query ||
+    department ||
+    employmentType ||
+    experienceLevel ||
+    workArrangement ||
+    savedOnly;
+
+  // First-party job_search, debounced. Skips mount with no active search and
+  // any state reached before jobs finish loading; only query length is sent.
+  useEffect(() => {
+    if (loading) return;
+    const queryLength = query.trim().length;
+    const filters: string[] = [];
+    if (queryLength > 0) filters.push("query");
+    if (department) filters.push("department");
+    if (employmentType) filters.push("employmentType");
+    if (experienceLevel) filters.push("experienceLevel");
+    if (workArrangement) filters.push("workArrangement");
+    if (savedOnly) filters.push("savedOnly");
+    if (filters.length === 0) return;
+    const timer = window.setTimeout(() => {
+      trackClientEvent("job_search", {
+        properties: { queryLength, filters },
+      });
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [
+    query,
+    department,
+    employmentType,
+    experienceLevel,
+    workArrangement,
+    savedOnly,
+    loading,
+  ]);
 
   return (
     <SiteLayout
       title="Remote Careers — SwiftJob"
-      description="Explore open remote positions at SwiftJob across customer support, virtual assistance, data, IT, finance, and marketing — with clear role details and transparent pay."
+      description="Explore open remote roles on SwiftJob across customer support, virtual assistance, data, IT, finance, and marketing — each listing states its hours, arrangement, and pay."
     >
       {/* Hero */}
       <section className="careers-hero section-dark">
@@ -210,7 +286,7 @@ export function CareersPage() {
             </span>
             <span className="stat-sep">·</span>
             <span>
-              <strong>Worldwide</strong>
+              <strong>Remote</strong> across time zones
             </span>
           </div>
         </div>
@@ -256,7 +332,6 @@ export function CareersPage() {
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
-                  setVisibleCount(JOBS_PER_PAGE);
                 }}
                 className="careers-search"
                 aria-label="Search positions"
@@ -278,6 +353,17 @@ export function CareersPage() {
               <SlidersHorizontal size={15} /> Filters
               {hasActiveFilters && <span className="filter-badge" />}
             </button>
+            <button
+              type="button"
+              className={`filters-toggle ${savedOnly ? "active" : ""}`}
+              onClick={() => {
+                setSavedOnly((value) => !value);
+              }}
+              aria-pressed={savedOnly}
+              data-testid="saved-only-toggle"
+            >
+              <Bookmark size={15} aria-hidden="true" /> Saved only
+            </button>
           </div>
 
           {filtersOpen && (
@@ -292,7 +378,6 @@ export function CareersPage() {
                   value={department}
                   onChange={(e) => {
                     setDepartment(e.target.value);
-                    setVisibleCount(JOBS_PER_PAGE);
                   }}
                 >
                   <option value="">All departments</option>
@@ -313,7 +398,6 @@ export function CareersPage() {
                   value={employmentType}
                   onChange={(e) => {
                     setEmploymentType(e.target.value);
-                    setVisibleCount(JOBS_PER_PAGE);
                   }}
                 >
                   <option value="">All types</option>
@@ -334,7 +418,6 @@ export function CareersPage() {
                   value={experienceLevel}
                   onChange={(e) => {
                     setExperienceLevel(e.target.value);
-                    setVisibleCount(JOBS_PER_PAGE);
                   }}
                 >
                   <option value="">All levels</option>
@@ -355,7 +438,6 @@ export function CareersPage() {
                   value={workArrangement}
                   onChange={(e) => {
                     setWorkArrangement(e.target.value);
-                    setVisibleCount(JOBS_PER_PAGE);
                   }}
                 >
                   <option value="">All arrangements</option>
@@ -418,10 +500,31 @@ export function CareersPage() {
                       back soon — new positions are posted regularly.
                     </p>
                   </div>
+                ) : savedOnly && savedSlugs.size === 0 ? (
+                  <div className="no-results">
+                    <Bookmark size={40} />
+                    <h3>No saved jobs yet</h3>
+                    <p>
+                      Use the Save job button on any position and it will show
+                      up here. Turn off Saved only to browse all positions.
+                    </p>
+                    <button
+                      className="button button-blue"
+                      onClick={() => {
+                        setSavedOnly(false);
+                      }}
+                    >
+                      Show all positions
+                    </button>
+                  </div>
                 ) : (
                   <div className="no-results">
                     <Search size={40} />
-                    <h3>No positions match your criteria</h3>
+                    <h3>
+                      {savedOnly
+                        ? "No saved positions match your criteria"
+                        : "No positions match your criteria"}
+                    </h3>
                     <p>
                       Try adjusting your search or filters to find what you're
                       looking for.
@@ -437,24 +540,10 @@ export function CareersPage() {
               ) : (
                 <>
                   <div className="jobs-grid">
-                    {visible.map((job) => (
+                    {filtered.map((job) => (
                       <JobCard key={job.slug} job={job} />
                     ))}
                   </div>
-
-                  {hasMore && (
-                    <div className="load-more-wrap">
-                      <button
-                        className="button button-dark"
-                        onClick={() =>
-                          setVisibleCount((c) => c + JOBS_PER_PAGE)
-                        }
-                      >
-                        Load more positions ({filtered.length - visibleCount}{" "}
-                        remaining)
-                      </button>
-                    </div>
-                  )}
                 </>
               )}
             </>
@@ -498,7 +587,7 @@ export function CareersPage() {
               ],
               [
                 "What do I need?",
-                "A reliable laptop or desktop, a stable internet connection, and the ability to work the hours listed. Everything else is provided and explained during onboarding.",
+                "A reliable laptop or desktop, a stable internet connection, and the ability to work the hours listed. Any additional tools or training for the role are confirmed before you start.",
               ],
               [
                 "Is my data safe?",

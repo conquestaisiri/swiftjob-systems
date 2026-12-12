@@ -11,7 +11,7 @@ import {
   KeyRound,
 } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
-import { trackEvent } from "@/lib/tracking";
+import { trackClientEvent } from "@/lib/tracking";
 import { CAREERS_EMAIL } from "@/lib/contact";
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
@@ -50,9 +50,23 @@ export function ApplicationSuccess() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    trackEvent("apply_submit", {
-      position,
-      campaign: params.get("campaign") ?? undefined,
+    if (!applicationId) return;
+    const campaign = params.get("campaign") ?? undefined;
+    const dedupeKey = `sj_apply_submit_${applicationId}`;
+    try {
+      if (sessionStorage.getItem(dedupeKey)) return;
+      sessionStorage.setItem(dedupeKey, "1");
+    } catch {
+      // Storage can be blocked (private mode, embedded webviews); still
+      // record the submit for this mount (mirrors CampaignLanding).
+    }
+    trackClientEvent("apply_submit", {
+      jobSlug: jobSlug || undefined,
+      campaign,
+      properties: {
+        position,
+        ...(campaign ? { campaign } : {}),
+      },
     });
   }, []);
 
@@ -132,7 +146,7 @@ export function ApplicationSuccess() {
         {/* Two-column body */}
         <div className="success-body-grid">
           {/* Left column — main content */}
-          <main className="success-col-main">
+          <div className="success-col-main">
             {/* Password card */}
             {applicationId && email && (
               <section className="card-block">
@@ -241,7 +255,7 @@ export function ApplicationSuccess() {
                 ))}
               </ol>
             </section>
-          </main>
+          </div>
 
           {/* Right sidebar */}
           <aside className="success-col-side">

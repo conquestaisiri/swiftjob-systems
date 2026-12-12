@@ -1,4 +1,4 @@
-﻿-- SwiftJob - role-matched assessments
+-- SwiftJob - role-matched assessments
 -- One row per candidate assessment. A computer-based role gets an assessment
 -- after the application is submitted: a system-requirements check plus
 -- questions matched to the role track (office / technical / analytical /

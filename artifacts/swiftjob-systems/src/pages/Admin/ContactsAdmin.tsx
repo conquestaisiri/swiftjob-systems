@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import {
   Trash2,
   Loader2,
@@ -13,7 +13,9 @@ import {
   UsersRound,
   UserPlus,
 } from "lucide-react";
-import { ImportModal } from "@/pages/Admin/ImportModal";
+const ImportModal = lazy(() =>
+  import("@/pages/Admin/ImportModal").then((m) => ({ default: m.ImportModal })),
+);
 import { handleAdminUnauthorized, isUnauthorized } from "@/lib/adminAuth";
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
@@ -580,23 +582,36 @@ export function ContactsAdmin({ token }: { token: string }) {
       )}
 
       {importingOpen && (
-        <ImportModal
-          token={token}
-          existingCount={total}
-          onClose={() => setImportingOpen(false)}
-          onDone={(created, updated, skipped) => {
-            const parts: string[] = [];
-            if (created)
-              parts.push(
-                `Imported ${created} new contact${created === 1 ? "" : "s"}`,
-              );
-            if (updated) parts.push(`${updated} existing contacts updated`);
-            parts.push(`${skipped.length} skipped (missing name or errors)`);
-            alert(parts.join(".\n") + ".");
-            setImportingOpen(false);
-            load();
-          }}
-        />
+        <Suspense
+          fallback={
+            <div
+              className="admin-loading"
+              role="status"
+              aria-label="Loading import dialog"
+            >
+              <Loader2 size={32} className="animate-spin" aria-hidden="true" />
+              <p>Loading import dialog</p>
+            </div>
+          }
+        >
+          <ImportModal
+            token={token}
+            existingCount={total}
+            onClose={() => setImportingOpen(false)}
+            onDone={(created, updated, skipped) => {
+              const parts: string[] = [];
+              if (created)
+                parts.push(
+                  `Imported ${created} new contact${created === 1 ? "" : "s"}`,
+                );
+              if (updated) parts.push(`${updated} existing contacts updated`);
+              parts.push(`${skipped.length} skipped (missing name or errors)`);
+              alert(parts.join(".\n") + ".");
+              setImportingOpen(false);
+              load();
+            }}
+          />
+        </Suspense>
       )}
     </>
   );

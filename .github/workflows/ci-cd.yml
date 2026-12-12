@@ -39,6 +39,9 @@ jobs:
         working-directory: ./workers-api
         run: pnpm exec tsc --noEmit
 
+      - name: Check schema guard parity
+        run: node scripts/check-schema-guard.mjs
+
       - name: Typecheck frontend
         working-directory: ./artifacts/swiftjob-systems
         run: pnpm exec tsc -p tsconfig.json --noEmit
@@ -50,7 +53,8 @@ jobs:
           node AUDIT/runtime/application-regression.mjs
           node AUDIT/runtime/techcheck-regression.mjs
           node AUDIT/runtime/email-unsubscribe-regression.mjs
-          pnpm --filter @workspace/scripts exec tsx --test ../shared/mail-recipients.test.ts ../shared/application-questions.test.ts ../workers-api/src/services/assessmentAccess.test.ts ../workers-api/src/services/adminLogin.test.ts ../workers-api/src/services/email.test.ts ../workers-api/src/services/emailUnsubscribe.test.ts ../workers-api/src/services/emailDelivery.test.ts
+          node AUDIT/runtime/referral-regression.mjs
+          pnpm --filter @workspace/scripts exec tsx --test ../shared/mail-recipients.test.ts ../shared/application-questions.test.ts ../workers-api/src/services/assessmentAccess.test.ts ../workers-api/src/services/adminLogin.test.ts ../workers-api/src/services/email.test.ts ../workers-api/src/services/emailUnsubscribe.test.ts ../workers-api/src/services/emailDelivery.test.ts ../workers-api/src/services/jobs.test.ts ../workers-api/src/services/meetingDownloadEvents.test.ts ../artifacts/swiftjob-systems/src/lib/structuredData.test.ts
 
   build-frontend:
     name: Build Frontend
@@ -167,17 +171,36 @@ jobs:
             echo "::warning::Cloudflare DNS write access is unavailable; DMARC record was not created."
           fi
 
-      - name: Apply email unsubscribe migration
+      # Ordered, fail-fast: apply every migration from 001 up (currently
+      # 001-021) before deploying. Glob order is lexical, which matches the
+      # zero-padded numeric prefixes. migrate.mjs exits nonzero on the first
+      # failing statement and `set -e` stops this step (and the deploy) there.
+      # All files are idempotent; there is no applied-migrations ledger.
+      # Pre-flight (operator-owned, before first ordered 001-021 apply on a DB
+      # where 015/021 have not run; see header of
+      # workers-api/migrations/021_schema_hardening.sql):
+      #   1) 015 duplicates -- resolve explicitly; nothing here dedupes:
+      #        SELECT lower(email) AS email_key, job_slug, count(*)
+      #          FROM applications
+      #         WHERE job_slug IS NOT NULL
+      #         GROUP BY lower(email), job_slug
+      #        HAVING count(*) > 1;
+      #   2) Salary violations -- fix/clear violating rows first; do not
+      #      weaken 021's CHECKs:
+      #        SELECT count(*) FROM jobs
+      #         WHERE salary_min_cents < 0 OR salary_max_cents < 0
+      #            OR (salary_min_cents IS NOT NULL AND salary_max_cents IS NOT NULL
+      #                AND salary_min_cents > salary_max_cents);
+      - name: Apply ordered database migrations (001-021)
         working-directory: ./workers-api
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: node migrate.mjs migrations/017_email_unsubscriptions.sql
-
-      - name: Apply email delivery monitoring migration
-        working-directory: ./workers-api
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: node migrate.mjs migrations/018_email_delivery_events.sql
+        run: |
+          set -euo pipefail
+          for migration in migrations/*.sql; do
+            echo "Applying $migration"
+            node migrate.mjs "$migration"
+          done
 
       - name: Publish Worker with wrangler
         working-directory: ./workers-api
@@ -200,6 +223,10 @@ jobs:
           ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           RESEND_WEBHOOK_SECRET: ${{ secrets.RESEND_WEBHOOK_SECRET }}
+          EMAIL_FROM_TRANSACTIONAL: ${{ secrets.EMAIL_FROM_TRANSACTIONAL }}
+          EMAIL_FROM_OUTREACH: ${{ secrets.EMAIL_FROM_OUTREACH }}
+          EMAIL_POSTAL_ADDRESS: ${{ secrets.EMAIL_POSTAL_ADDRESS }}
+          SUPPORT_EMAIL: ${{ secrets.SUPPORT_EMAIL }}
         run: |
           set -euo pipefail
           for var in DATABASE_URL RESEND_API_KEY EMAIL_FROM HR_EMAIL JWT_SECRET ADMIN_EMAIL ADMIN_PASSWORD; do
@@ -216,6 +243,18 @@ jobs:
           fi
           if [ -n "${RESEND_WEBHOOK_SECRET:-}" ]; then
             printf '%s' "$RESEND_WEBHOOK_SECRET" | pnpm exec wrangler secret put RESEND_WEBHOOK_SECRET --name swiftjob-workers-api
+          fi
+          if [ -n "${EMAIL_FROM_TRANSACTIONAL:-}" ]; then
+            printf '%s' "$EMAIL_FROM_TRANSACTIONAL" | pnpm exec wrangler secret put EMAIL_FROM_TRANSACTIONAL --name swiftjob-workers-api
+          fi
+          if [ -n "${EMAIL_FROM_OUTREACH:-}" ]; then
+            printf '%s' "$EMAIL_FROM_OUTREACH" | pnpm exec wrangler secret put EMAIL_FROM_OUTREACH --name swiftjob-workers-api
+          fi
+          if [ -n "${EMAIL_POSTAL_ADDRESS:-}" ]; then
+            printf '%s' "$EMAIL_POSTAL_ADDRESS" | pnpm exec wrangler secret put EMAIL_POSTAL_ADDRESS --name swiftjob-workers-api
+          fi
+          if [ -n "${SUPPORT_EMAIL:-}" ]; then
+            printf '%s' "$SUPPORT_EMAIL" | pnpm exec wrangler secret put SUPPORT_EMAIL --name swiftjob-workers-api
           fi
 
   deploy-pages:

@@ -69,6 +69,7 @@ async function seedJob() {
   );
 }
 
+let roleAnswersJson = '[]';
 function form(email, overrides = {}) {
   const fields = {
     jobSlug: job.slug,
@@ -88,6 +89,7 @@ function form(email, overrides = {}) {
     skills: 'Operations',
     relevantExperience: 'Synthetic referral application experience',
     coverLetter: 'Synthetic referral cover letter',
+    roleAnswers: roleAnswersJson,
     ...overrides,
   };
   const data = new FormData();
@@ -98,6 +100,8 @@ function form(email, overrides = {}) {
 
 try {
   await seedJob();
+  const publicJob = (await h.request('/api/jobs/' + job.slug)).data.job;
+  roleAnswersJson = JSON.stringify((publicJob.applicationQuestions ?? []).map(({ id, prompt }) => ({ id, prompt, answer: 'Synthetic application response.' })));
   await h.database.query(
     `INSERT INTO candidate_referral_links (owner_email, code, job_slug) VALUES ($1, $2, $3)`,
     ['referrer@example.test', 'SJREF-TEST1234', job.slug],
@@ -136,7 +140,10 @@ try {
       method: 'POST',
       body: form('referred@example.test', { referralCode: 'SJREF-TEST1234' }),
     });
-    assert.equal(response.status, 201);
+    // Duplicate application for same email+role is rejected (409, no identifiers).
+    assert.equal(response.status, 409);
+    assert.equal(response.data.applicationId, undefined);
+    assert.equal(response.data.referenceCode, undefined);
     assert.equal((await h.database.query('SELECT count(*)::int AS count FROM candidate_referrals')).rows[0].count, 1);
   });
 

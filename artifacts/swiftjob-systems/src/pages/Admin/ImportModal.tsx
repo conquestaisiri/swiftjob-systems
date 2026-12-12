@@ -9,6 +9,7 @@ import {
   UploadCloud,
   Table2,
 } from "lucide-react";
+import { handleAdminUnauthorized, isUnauthorized } from "@/lib/adminAuth";
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
 
@@ -206,9 +207,9 @@ function parsePasted(text: string): ImportRow[] {
     rows.push({
       fullName,
       email: email || undefined,
-      referredBy: vals[2] || undefined,
-      jobTitle: vals[3] || undefined,
-      meetingUrl: vals[4] || undefined,
+      phone: vals[2] || undefined,
+      address: vals[3] || undefined,
+      zipCode: vals[4] || undefined,
     });
   }
   return rows;
@@ -340,6 +341,11 @@ export function ImportModal({
         },
         body: JSON.stringify({ rows }),
       });
+      if (isUnauthorized(res)) {
+        handleAdminUnauthorized();
+        setBusy(false);
+        return;
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to import");
       onDone(

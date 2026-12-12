@@ -104,6 +104,20 @@ export interface AssessmentDetail extends AssessmentResult {
   responses: { mcq: Record<string, number>; scenario: string } | null;
 }
 
+/**
+ * Result of a `save`/`saveDraft` write: the stored row plus an explicit
+ * outcome flag. `saved: false` (with `alreadyCompleted: true`) means the
+ * conditional upsert was blocked because a completed row already existed,
+ * so the returned row is the winner's stored result, not this call's write.
+ * Callers that must distinguish a race loser (e.g. return 409 instead of
+ * 200, and skip their own completion side effects) check these flags; the
+ * row fields remain available either way for backwards compatibility.
+ */
+export type AssessmentSaveResult = AssessmentResult & {
+  saved: boolean;
+  alreadyCompleted: boolean;
+};
+
 const ROW_TO_RESULT = (row: Record<string, unknown>): AssessmentResult => ({
   id: String(row.id),
   applicationId: String(row.application_id),
@@ -159,14 +173,14 @@ interface AssessmentRepo {
     responses: unknown,
     score: number | null,
     maxScore: number | null,
-  ): Promise<AssessmentResult>;
+  ): Promise<AssessmentSaveResult>;
   saveDraft(
     applicationId: string,
     jobSlug: string,
     track: AssessmentTrack,
     systemCheck: unknown,
     responses: unknown,
-  ): Promise<AssessmentResult>;
+  ): Promise<AssessmentSaveResult>;
 }
 
 export const assessmentRepository: AssessmentRepo = {
@@ -231,6 +245,10 @@ export const assessmentRepository: AssessmentRepo = {
     const sql = neon(DATABASE_URL);
     // Single upsert on the unique application index — no find-then-insert
     // window, so a double submit can no longer collide into a 500.
+    // Conditional update: a completed row is never overwritten, closing the
+    // race where two concurrent submits both pass the caller's completed
+    // check before either writes. When the WHERE blocks the update no row
+    // is returned and the stored completed result is returned instead.
     const rows = await sql(
       `INSERT INTO assessments (application_id, job_slug, track, status, system_check,
                                 responses, score, max_score, completed_at)
@@ -245,6 +263,7 @@ export const assessmentRepository: AssessmentRepo = {
              max_score = EXCLUDED.max_score,
              completed_at = now(),
              updated_at = now()
+         WHERE assessments.status <> 'completed'
        RETURNING id, application_id, job_slug, track, status, score, max_score,
                  completed_at, created_at, updated_at`,
       [
@@ -257,13 +276,44 @@ export const assessmentRepository: AssessmentRepo = {
         maxScore,
       ],
     );
-    return ROW_TO_RESULT(rows[0]);
+    if (!rows || rows.length === 0) {
+      // Lost the concurrent-submit race: the existing completed row won and
+      // was left untouched by the conditional update above. Return it so
+      // the caller serves the stored result instead of crashing, flagged
+      // saved:false / alreadyCompleted:true so the caller can tell this
+      // call did not write (and its own responses were discarded).
+      const existing = await sql(
+        `SELECT id, application_id, job_slug, track, status, score, max_score,
+                completed_at, created_at, updated_at
+         FROM assessments WHERE application_id = $1 LIMIT 1`,
+        [applicationId],
+      );
+      if (!existing || existing.length === 0) {
+        throw new Error("Assessment could not be saved");
+      }
+      const stored = ROW_TO_RESULT(existing[0]);
+      return {
+        ...stored,
+        saved: false,
+        alreadyCompleted: stored.status === "completed",
+      };
+    }
+    return {
+      ...ROW_TO_RESULT(rows[0]),
+      saved: true,
+      alreadyCompleted: false,
+    };
   },
 
   async saveDraft(applicationId, jobSlug, track, systemCheck, responses) {
     const { DATABASE_URL } = getEnv();
     if (!DATABASE_URL) throw new Error("DATABASE_URL must be set");
     const sql = neon(DATABASE_URL);
+    // Same conditional update as save(): WHERE assessments.status <>
+    // 'completed' blocks the whole update on a completed row, so a stray
+    // draft POST can no longer churn job_slug/track/updated_at on it. When
+    // blocked, no row is returned and the stored completed row is returned
+    // instead, flagged saved:false / alreadyCompleted:true.
     const rows = await sql(
       `INSERT INTO assessments (application_id, job_slug, track, status, system_check,
                                 responses, score, max_score, completed_at)
@@ -271,11 +321,10 @@ export const assessmentRepository: AssessmentRepo = {
        ON CONFLICT (application_id) DO UPDATE
          SET job_slug = EXCLUDED.job_slug,
              track = EXCLUDED.track,
-             system_check = CASE WHEN assessments.status = 'completed'
-                                 THEN assessments.system_check ELSE EXCLUDED.system_check END,
-             responses = CASE WHEN assessments.status = 'completed'
-                              THEN assessments.responses ELSE EXCLUDED.responses END,
+             system_check = EXCLUDED.system_check,
+             responses = EXCLUDED.responses,
              updated_at = now()
+         WHERE assessments.status <> 'completed'
        RETURNING id, application_id, job_slug, track, status, score, max_score,
                  completed_at, created_at, updated_at`,
       [
@@ -286,6 +335,27 @@ export const assessmentRepository: AssessmentRepo = {
         JSON.stringify(responses ?? {}),
       ],
     );
-    return ROW_TO_RESULT(rows[0]);
+    if (!rows || rows.length === 0) {
+      const existing = await sql(
+        `SELECT id, application_id, job_slug, track, status, score, max_score,
+                completed_at, created_at, updated_at
+         FROM assessments WHERE application_id = $1 LIMIT 1`,
+        [applicationId],
+      );
+      if (!existing || existing.length === 0) {
+        throw new Error("Assessment draft could not be saved");
+      }
+      const stored = ROW_TO_RESULT(existing[0]);
+      return {
+        ...stored,
+        saved: false,
+        alreadyCompleted: stored.status === "completed",
+      };
+    }
+    return {
+      ...ROW_TO_RESULT(rows[0]),
+      saved: true,
+      alreadyCompleted: false,
+    };
   },
 };

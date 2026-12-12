@@ -425,7 +425,7 @@
     -webkit-tap-highlight-color: transparent;
   }
   :focus-visible {
-    outline: 3px solid hsl(var(--accent));
+    outline: 3px solid hsl(171 58% 32%);
     outline-offset: 4px;
   }
 }
@@ -560,7 +560,7 @@
 .site-shell {
   background: #f7f5f0;
   color: var(--navy);
-  font-family: "Inter", sans-serif;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 .container {
   width: min(1160px, calc(100% - 48px));
@@ -5210,7 +5210,7 @@ html {
 body {
   background: var(--bp-paper);
   color: var(--bp-ink);
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 .site-shell {
   background: var(--bp-paper);
@@ -6305,7 +6305,7 @@ h2 {
   }
 }
 
-/* Referral page: referred-by + device gate */
+/* Referral page: referred-by */
 .referral-referred-by {
   display: flex;
   align-items: center;
@@ -6343,49 +6343,6 @@ h2 {
   font-size: 11.5px;
   color: #94a3b8;
   white-space: nowrap;
-}
-
-/* Device gate modal */
-.device-gate-box {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  background: rgba(196, 59, 59, 0.06);
-  border: 1px solid rgba(196, 59, 59, 0.24);
-  color: #a13333;
-  border-radius: 12px;
-  padding: 18px 20px;
-  margin: 0 0 18px;
-  font-size: 14px;
-  line-height: 1.6;
-}
-.device-gate-box svg {
-  flex-shrink: 0;
-  color: #c43b3b;
-}
-.device-gate-laptop {
-  color: var(--navy);
-  background: rgba(14, 131, 114, 0.06);
-  border-color: rgba(14, 131, 114, 0.24);
-  align-items: flex-start;
-}
-.device-gate-laptop svg {
-  color: var(--blue);
-}
-.device-gate-url {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  margin-top: 8px;
-  font-size: 12px;
-  color: #425060;
-}
-.device-gate-url code {
-  word-break: break-all;
-  color: var(--blue);
-  background: rgba(14, 131, 114, 0.07);
-  padding: 4px 8px;
-  border-radius: 6px;
 }
 
 /* Final audience-specific overrides */
@@ -6461,7 +6418,7 @@ h2 {
   color: var(--lv-ink);
   min-height: 100vh;
   overflow: clip;
-  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 .landing-v2 a {
   color: inherit;
@@ -6778,6 +6735,26 @@ h2 {
   margin: 0 auto;
   padding: 130px 0;
 }
+.perch-ad-placement {
+  width: min(100% - 48px, 1180px);
+  margin: 0 auto;
+  padding: 32px 0 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.perch-ad-label {
+  margin-bottom: 10px;
+  color: var(--lv-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.perch-ad-slot {
+  width: min(300px, 100%);
+  min-height: 250px;
+}
 .landing-v2-intro {
   display: grid;
   grid-template-columns: 1fr 2fr;
@@ -7023,6 +7000,19 @@ h2 {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.landing-v2-contact-details a {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+.landing-v2-contact-details a:hover {
+  color: var(--lv-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .landing-v2-contact-details svg {
   color: var(--lv-accent-deep);
@@ -7826,6 +7816,21 @@ h2 {
   font-size: 11px;
   font-weight: 650;
   overflow-wrap: anywhere;
+}
+.site-footer-contact-links {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.site-footer-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+.site-footer-phone:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .site-footer-column {
   display: flex;
@@ -10176,3 +10181,270 @@ h2 {
     transition: none;
   }
 }
+
+/* Route loading state (Suspense fallback in App.tsx). Keeps a stable,
+   page-shaped skeleton plus a top progress bar so navigation never blanks. */
+.page-loading {
+  min-height: 70vh;
+  padding: 96px 24px 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  background: #f7f5f0;
+}
+.route-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 40%;
+  background: #49634b;
+  border-radius: 0 99px 99px 0;
+  animation: sj-route-progress 1.1s ease-in-out infinite;
+}
+@keyframes sj-route-progress {
+  0% { transform: translateX(-110%); }
+  55% { transform: translateX(160%); }
+  100% { transform: translateX(320%); }
+}
+.page-loading-inner {
+  width: min(1160px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.skeleton {
+  display: block;
+  border-radius: 10px;
+  background: linear-gradient(100deg, #e9ebe4 35%, #f4f6f0 50%, #e9ebe4 65%);
+  background-size: 200% 100%;
+  animation: sj-shimmer 1.4s linear infinite;
+}
+@keyframes sj-shimmer {
+  from { background-position: 120% 0; }
+  to { background-position: -120% 0; }
+}
+.skeleton-bar-header { height: 64px; margin-bottom: 10px; }
+.skeleton-block-hero { height: 220px; }
+.skeleton-bar { height: 16px; }
+.skeleton-bar-title { width: 42%; height: 28px; }
+.skeleton-bar-short { width: 62%; }
+.page-loading-text {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #66706a;
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-progress,
+  .skeleton { animation: none; }
+}
+
+/* ============================================================
+   Agent 7 (append-only): locale/currency foundation + tokens
+   Appended 2026-12-12. No rule above this block was changed.
+   (a) --sj-* aliases for the brand colours already used as raw
+       hex in the landing CSS and the email/utility pages:
+       #10251d (navy ink) and #49634b (sage green). New code
+       should use the --sj-* variables; existing blocks above
+       keep their raw hex until migrated slice by slice.
+       Note: email clients cannot use CSS variables, so the
+       inline hex values in workers-api email templates remain
+       copies of these tokens and must be kept in sync manually.
+   (b) .locale-switcher styles for components/site/LocaleSwitcher.
+   (c) Focus visibility: a global :focus-visible rule already
+       exists in @layer base above (plus .button:focus-visible),
+       so it is NOT duplicated here. The scoped rule below only
+       guarantees the switcher keeps a visible outline even
+       inside containers that reset outlines on selects.
+   ============================================================ */
+:root {
+  --sj-navy: #10251d;
+  --sj-sage: #49634b;
+  --sj-ink: var(--sj-navy);
+  --sj-accent: var(--sj-sage);
+  --sj-accent-deep: var(--sj-sage);
+}
+.locale-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+}
+.locale-switcher-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.locale-switcher-select {
+  min-height: 36px;
+  max-width: 150px;
+  padding: 0 26px 0 10px;
+  border: 1px solid var(--bp-ui-line, rgba(16, 37, 29, 0.22));
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.locale-switcher-select:focus-visible {
+  outline: 3px solid hsl(171 58% 32%);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .locale-switcher-label-text {
+    display: none;
+  }
+  .locale-switcher-select {
+    max-width: 118px;
+  }
+}
+
+/* Candidate-first landing now has 4 process steps: keep them in one row on
+   desktop, two-up on tablet, one-up on small phones. */
+@media (min-width: 861px) {
+  .landing-v2-step-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 860px) {
+  .landing-v2-step-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 560px) {
+  .landing-v2-step-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ============================================================
+   Wave UX-1/16 (append-only): global interface polish
+   Appended 2026-12-12. No rule above this block was changed.
+   (1) Form-control focus: the global :focus-visible rule in
+       @layer base already covers every element; the explicit
+       input/select/textarea rule below restates it for form
+       fields so keyboard focus on fields stays visible in one
+       place, using the same accent token as the global rule.
+   (2) .button hover/active are guarded with :not(:disabled)
+       so disabled buttons never lift or press; variants keep
+       their existing background rules above.
+   (3) .sj-card-hover-lift: card lift on hover/focus-within.
+   (4) .sj-sticky-mobile-cta: fixed bottom bar for small
+       screens; the consuming page must leave bottom padding
+       so content/footer are not covered by the bar.
+   (5) .sj-table-scroll-x: horizontal-scroll wrapper for tables.
+   ============================================================ */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid hsl(171 58% 32%);
+  outline-offset: 2px;
+}
+
+.button:not(:disabled):hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(11, 31, 51, 0.14);
+}
+.button:not(:disabled):active {
+  transform: translateY(0) scale(0.98);
+  box-shadow: 0 4px 12px rgba(11, 31, 51, 0.1);
+}
+.button:disabled,
+.button[aria-disabled="true"] {
+  opacity: 0.65;
+  transform: none;
+  box-shadow: none;
+  filter: saturate(0.65);
+}
+.button:disabled {
+  cursor: wait;
+}
+.button[aria-disabled="true"] {
+  cursor: not-allowed;
+}
+.button[aria-disabled="true"]:hover,
+.button[aria-disabled="true"]:active {
+  transform: none;
+  box-shadow: none;
+}
+
+.sj-card-hover-lift {
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.sj-card-hover-lift:hover,
+.sj-card-hover-lift:focus-within {
+  transform: translateY(-4px);
+  box-shadow: 0 14px 32px rgba(11, 31, 51, 0.12);
+}
+
+.sj-sticky-mobile-cta {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: hsl(var(--card));
+  color: hsl(var(--card-foreground));
+  border-top: 1px solid hsl(var(--border));
+  box-shadow: 0 -8px 24px rgba(11, 31, 51, 0.12);
+}
+@media (min-width: 861px) {
+  .sj-sticky-mobile-cta {
+    display: none;
+  }
+}
+
+.sj-table-scroll-x {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button:not(:disabled):hover,
+  .button:not(:disabled):active,
+  .sj-card-hover-lift:hover,
+  .sj-card-hover-lift:focus-within {
+    transform: none;
+  }
+  .sj-card-hover-lift {
+    transition: none;
+  }
+}
+
+/* ============================================================
+   Cycle 1 V9 accessibility (append-only): F1/F3/F6/F7/F8
+   Appended 2026-12-12. The three focus-token lines above were
+   replaced in place per V9 F3 (hsl(var(--accent)) ->
+   hsl(171 58% 32%)); --accent/--ring definitions are unchanged
+   (non-focus roles). This block adds the shared skip link,
+   bottom scroll clearance, the footer .button focus colour,
+   the campaign sticky-bar spacer, the <=900px mobile-menu
+   target size, and margin neutralisation for a future
+   .site-footer-label heading (F7).
+   ============================================================ */
+.sj-skip-link{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+.sj-skip-link:focus{position:fixed;top:12px;left:12px;z-index:100;width:auto;height:auto;padding:12px 18px;margin:0;overflow:visible;clip:auto;clip-path:none;white-space:normal;border-radius:8px;background:#0b1f33;color:#fff;font-size:14px;font-weight:700;text-decoration:none;outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 5px #0b1f33,0 10px 24px rgba(11,31,51,.3)}
+html{scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+.site-footer .button:focus-visible{outline-color:hsl(var(--accent))}
+.site-footer-label{margin-top:0}
+@media (max-width:900px){.mobile-menu{width:40px;height:40px}}
+.campaign-sticky-spacer{height:0}
+@media (max-width:860px){.campaign-sticky-spacer{height:calc(76px + env(safe-area-inset-bottom,0px))}}
+/* Cycle 2 G9 (C2-09 F8 conditional tail, coarse pointers only): 44px locale select; 6px block padding on nav/footer text links. */
+@media (pointer:coarse){.locale-switcher-select{min-height:44px}.desktop-nav a{padding-block:6px}.site-footer-column a{padding-block:6px}}
+@media (pointer:coarse){.landing-v2-links a,.landing-v2-login{padding-block:6px;min-height:44px}}

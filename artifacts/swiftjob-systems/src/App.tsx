@@ -1,22 +1,24 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { lazy, Suspense } from "react";
+import { Component, lazy, Suspense, useEffect, useRef, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Route, Switch, Router as WouterRouter } from "wouter";
-import { AdminLayout } from "@/pages/Admin/AdminLayout";
-
-// Route-level chunks keep the public landing page small while preserving the
-// same route components and data flow. The admin and candidate surfaces load
-// only when a visitor navigates to them.
-const LandingPage = lazy(() =>
-  import("@/pages/LandingPage").then((m) => ({ default: m.LandingPage })),
-);
-const CareersPage = lazy(() =>
-  import("@/pages/CareersPage").then((m) => ({ default: m.CareersPage })),
-);
-const JobPage = lazy(() =>
-  import("@/pages/JobPage").then((m) => ({ default: m.JobPage })),
-);
+import {
+  Redirect,
+  Route,
+  Switch,
+  Router as WouterRouter,
+  useLocation,
+} from "wouter";
+import { LOCALE_CHANGE_EVENT } from "@/lib/locale";
+import { trackClientEvent, trackLocaleChange } from "@/lib/tracking";
+import { initAnalyticsBridge } from "@/lib/analyticsBridge";
+// AdminLayout is lazy (see const below) so the admin shell CSS/JS stays
+// out of the public entry bundle.
+// Public funnel routes are bundled eagerly so first paint and the most common
+// navigations never hit a loading state. Admin/candidate surfaces stay lazy.
+import { LandingPage } from "@/pages/LandingPage";
+import { CareersPage } from "@/pages/CareersPage";
+import { JobPage } from "@/pages/JobPage";
 const ApplicationSuccess = lazy(() =>
   import("@/pages/ApplicationSuccess").then((m) => ({
     default: m.ApplicationSuccess,
@@ -61,9 +63,20 @@ const PrivacyPolicy = lazy(() =>
 const TermsOfService = lazy(() =>
   import("@/pages/Legal").then((m) => ({ default: m.TermsOfService })),
 );
+const ForEmployers = lazy(() =>
+  import("@/pages/ForEmployers").then((m) => ({ default: m.ForEmployersPage })),
+);
+const CategoryLandingPage = lazy(() =>
+  import("@/pages/CategoryLanding").then((m) => ({
+    default: m.CategoryLandingPage,
+  })),
+);
 const NotFound = lazy(() => import("@/pages/not-found"));
 const AdminLogin = lazy(() =>
   import("@/pages/Admin/AdminLogin").then((m) => ({ default: m.AdminLogin })),
+);
+const AdminLayout = lazy(() =>
+  import("@/pages/Admin/AdminLayout").then((m) => ({ default: m.AdminLayout })),
 );
 const Applications = lazy(() =>
   import("@/pages/Admin/Applications").then((m) => ({
@@ -110,18 +123,109 @@ const ActivityAdmin = lazy(() =>
 
 const queryClient = new QueryClient();
 
+// Skeleton shown only while a lazy route chunk loads. Styled in index.css
+// (.page-loading) so navigation keeps a page-like shape instead of blanking.
+function RouteFallback() {
+  return (
+    <div className="page-loading" role="status" aria-label="Loading page">
+      <span className="route-progress" aria-hidden="true" />
+      <div className="page-loading-inner" aria-hidden="true">
+        <span className="skeleton skeleton-bar skeleton-bar-header" />
+        <span className="skeleton skeleton-block skeleton-block-hero" />
+        <span className="skeleton skeleton-bar skeleton-bar-title" />
+        <span className="skeleton skeleton-bar" />
+        <span className="skeleton skeleton-bar skeleton-bar-short" />
+      </div>
+      <span className="page-loading-text">Loading page</span>
+    </div>
+  );
+}
+
+// A rejected lazy chunk (network error, stale hashed asset after a deploy)
+// would otherwise blank the root. Offer a reload instead.
+class RouteErrorBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="page-loading" role="alert">
+        <p>Sorry - this page failed to load.</p>
+        <button
+          className="button button-blue"
+          onClick={() => window.location.reload()}
+        >
+          Reload
+        </button>
+      </div>
+    );
+  }
+}
+
+// Fires one first-party page_view per route, sending the pathname only
+// (query string and hash stripped) so credential-bearing params (e.g. the
+// one-use magic-link token on /login/confirm) and emails are never persisted
+// in analytics. The ref guard collapses duplicate renders for the same path.
+function PageViewTracker() {
+  const [location] = useLocation();
+  const lastKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const pathname = location.split(/[?#]/)[0] || location;
+    if (lastKeyRef.current === pathname) return;
+    lastKeyRef.current = pathname;
+    // Admin surfaces are not public traffic: skip both the first-party
+    // page_view and the routed Meta PageView (via trackClientEvent).
+    if (pathname === "/admin" || pathname.startsWith("/admin/")) return;
+    trackClientEvent("page_view", { path: pathname });
+  }, [location]);
+
+  return null;
+}
+
 function App() {
+  // Bridge window events (e.g. sj-job-saved) into first-party analytics.
+  useEffect(() => initAnalyticsBridge(), []);
+  // Bridge locale changes into first-party analytics. currency_changed is
+  // also fired (with the currency derived from the new locale) so the
+  // recorded event matches the Legal analytics disclosure.
+  useEffect(() => {
+    const onLocaleChange = (event: Event) => {
+      const detail = (event as CustomEvent<{ locale?: string }>).detail;
+      trackLocaleChange(detail?.locale);
+    };
+    window.addEventListener(LOCALE_CHANGE_EVENT, onLocaleChange);
+    return () => window.removeEventListener(LOCALE_CHANGE_EVENT, onLocaleChange);
+  }, []);
+  // Warm the most likely next chunks after first paint so candidate sign-in
+  // and the portal open without a visible wait. Idle-time only, failure-safe.
+  useEffect(() => {
+    const prefetch = () => {
+      void import("@/pages/CandidateLogin").catch(() => undefined);
+      void import("@/pages/CandidateApplications").catch(() => undefined);
+    };
+    const idle = window.requestIdleCallback as
+      | ((cb: () => void, opts?: { timeout: number }) => number)
+      | undefined;
+    if (idle) {
+      const id = idle(prefetch, { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(prefetch, 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Suspense
-            fallback={
-              <div className="page-loading" role="status">
-                Loading…
-              </div>
-            }
-          >
+          <PageViewTracker />
+          <RouteErrorBoundary>
+          <Suspense fallback={<RouteFallback />}>
             <Switch>
               <Route path="/" component={LandingPage} />
               <Route path="/login" component={CandidateLogin} />
@@ -139,6 +243,17 @@ function App() {
               <Route path="/assessment" component={AssessmentPage} />
               <Route path="/privacy" component={PrivacyPolicy} />
               <Route path="/terms" component={TermsOfService} />
+              <Route path="/for-employers" component={ForEmployers} />
+              <Route
+                path="/careers/category/:department"
+                component={CategoryLandingPage}
+              />
+              <Route path="/careers/category">
+                <Redirect to="/careers" replace />
+              </Route>
+              <Route path="/careers/apply">
+                <Redirect to="/careers" replace />
+              </Route>
               <Route path="/careers/:slug" component={JobPage} />
               <Route path="/careers" component={CareersPage} />
               <Route path="/referral/:code" component={ReferralPage} />
@@ -198,6 +313,7 @@ function App() {
               <Route component={NotFound} />
             </Switch>
           </Suspense>
+          </RouteErrorBoundary>
         </WouterRouter>
         <Toaster />
       </TooltipProvider>

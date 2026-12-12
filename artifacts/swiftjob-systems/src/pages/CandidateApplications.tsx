@@ -77,17 +77,31 @@ const STATUS_COLORS: Record<string, string> = {
 function StatusBadge({
   status,
   className = "",
+  assessmentUnlocked = false,
 }: {
   status: string;
   className?: string;
+  assessmentUnlocked?: boolean;
 }) {
+  // Display labels only: API status values (New, Reviewing, Shortlisted,
+  // Rejected, Hired) are unchanged.
+  const label =
+    status === "Shortlisted"
+      ? assessmentUnlocked
+        ? "Shortlisted - assessment unlocked"
+        : "Shortlisted"
+      : status === "New"
+        ? "Received"
+        : status === "Reviewing"
+          ? "In review"
+          : status;
   return (
     <span
       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
         STATUS_COLORS[status] || "bg-gray-100 text-gray-800"
       } ${className}`}
     >
-      {status === "Shortlisted" ? "Moved to next stage" : status}
+      {label}
     </span>
   );
 }
@@ -155,36 +169,39 @@ interface CandidateResponse {
   applications: Application[];
 }
 
-const NEXT_STEPS: Record<
-  string,
-  { title: string; body: string; tone: "blue" | "green" | "gray" }
-> = {
-  New: {
-    title: "Application received",
-    body: "Our team has received your application and will review it shortly. If your profile matches the role, we'll reach out to arrange the next steps.",
-    tone: "blue",
-  },
-  Reviewing: {
-    title: "Your application is in review",
-    body: "Our recruitment team is taking a closer look at your experience and skills against the role. The team aims to review applications within 2–3 business days — we'll email you when your status changes.",
-    tone: "blue",
-  },
-  Shortlisted: {
-    title: "You've moved to the next stage",
-    body: "Your candidate portal shows the next step for this role. Complete the technical check if it is outstanding, then complete the role assessment if one is required.",
-    tone: "green",
-  },
-  Rejected: {
-    title: "Thank you for your interest",
-    body: "After careful consideration, we've decided to move forward with other candidates whose profiles more closely match the role. Keep an eye on our careers page — we post new roles regularly and would welcome your application again in the future.",
-    tone: "gray",
-  },
-  Hired: {
-    title: "Welcome to the team!",
-    body: "We're delighted to have you onboard. Our team will reach out shortly with your offer details, start date, and onboarding steps — watch your inbox.",
-    tone: "green",
-  },
-};
+/**
+ * Derived workflow flags shared by the primary next-step panel and the
+ * timeline. Presentation only: every field comes from the existing
+ * application payload (status, techCheck, assessment, meetLink/nextStep).
+ */
+function getWorkflowState(application: Application) {
+  const techCompleted = application.techCheck?.status === "completed";
+  const assessmentCompleted = application.assessment?.status === "completed";
+  const assessmentUnlocked = Boolean(application.assessment?.available);
+  const hasMeeting =
+    application.status === "Shortlisted" &&
+    Boolean(application.meetLink || application.nextStep?.roomLink);
+  return {
+    techCompleted,
+    assessmentCompleted,
+    assessmentUnlocked,
+    assessmentRequired: Boolean(application.assessment?.required),
+    hasMeeting,
+    isRejected: application.status === "Rejected",
+    isHired: application.status === "Hired",
+    isDecision:
+      application.status === "Rejected" || application.status === "Hired",
+    checksComplete:
+      techCompleted &&
+      (!application.assessment?.required || assessmentCompleted),
+    reachedShortlisted:
+      application.status === "Shortlisted" ||
+      application.status === "Hired" ||
+      assessmentUnlocked ||
+      assessmentCompleted ||
+      application.assessment?.status === "in_progress",
+  };
+}
 
 export function CandidateApplications() {
   const [token, setToken] = useState<string | null>(() =>
@@ -320,7 +337,7 @@ export function CandidateApplications() {
           </div>
         </header>
 
-        <main className="candidate-main">
+        <div className="candidate-main">
           <div className="container">
             <div className="candidate-header-bar">
               <h1 className="candidate-title">My Applications</h1>
@@ -350,7 +367,7 @@ export function CandidateApplications() {
                 <h3>No applications yet</h3>
                 <p>You haven&apos;t applied to any positions yet.</p>
                 <Link href="/careers" className="button button-blue">
-                  Browse open positions <ArrowUpRight size={16} />
+                  Browse jobs <ArrowUpRight size={16} />
                 </Link>
               </div>
             ) : selectedApp ? (
@@ -365,6 +382,8 @@ export function CandidateApplications() {
                 {applications.map((app) => (
                   <button
                     key={app.id}
+                    type="button"
+                    aria-expanded={false}
                     className="candidate-app-card"
                     onClick={() => setSelectedApp(app)}
                   >
@@ -387,7 +406,10 @@ export function CandidateApplications() {
                         ) : null}
                       </div>
                     </div>
-                    <StatusBadge status={app.status} />
+                    <StatusBadge
+                      status={app.status}
+                      assessmentUnlocked={Boolean(app.assessment?.available)}
+                    />
                     <ChevronRight
                       size={18}
                       className="candidate-app-card-chevron"
@@ -397,7 +419,7 @@ export function CandidateApplications() {
               </div>
             )}
           </div>
-        </main>
+        </div>
       </div>
     </SiteLayout>
   );
@@ -411,26 +433,214 @@ function NextStepPanel({
   token: string | null;
 }) {
   const [flowOpen, setFlowOpen] = useState(false);
+  const workflow = getWorkflowState(application);
+  const assessment = application.assessment;
+  const assessmentUrl = `/assessment?id=${encodeURIComponent(application.id)}&email=${encodeURIComponent(application.email)}&ref=${encodeURIComponent(application.referenceCode)}&job=${encodeURIComponent(application.jobSlug ?? "")}`;
+  // When a room-level link is configured, reveal it after the configured
+  // wait. The flow never performs a silent third-party request.
+  const nextStep = application.nextStep;
+  const hasFlow = Boolean(nextStep?.roomLink);
+
+  const handleOpenBriefing = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    if (hasFlow) {
+      recordCandidateFootprint(token, application.id, "proceed");
+      setFlowOpen(true);
+      return;
+    }
+    recordCandidateFootprint(token, application.id, "proceed");
+    window.open(application.meetLink as string, "_blank", "noreferrer");
+  };
+
+  const meetingLink = workflow.hasMeeting ? (
+    <a
+      href={application.meetLink ?? (hasFlow ? "#" : undefined)}
+      onClick={handleOpenBriefing}
+      target={application.meetLink ? "_blank" : undefined}
+      rel="noreferrer"
+      className="next-step-link w-full justify-center sm:w-auto sm:justify-start"
+    >
+      {hasFlow ? (
+        <>
+          Start your next step <ArrowUpRight size={16} />
+        </>
+      ) : (
+        <>
+          Open your SwiftJob briefing <ArrowUpRight size={16} />
+        </>
+      )}
+    </a>
+  ) : null;
+
+  const meetingFlow =
+    workflow.hasMeeting && hasFlow && nextStep ? (
+      <NextStepFlow
+        open={flowOpen}
+        onClose={() => setFlowOpen(false)}
+        config={{
+          backgroundUrl: nextStep.backgroundUrl,
+          roomLink: nextStep.roomLink,
+          delaySeconds: nextStep.delaySeconds,
+        }}
+        onRevealed={() =>
+          recordCandidateFootprint(token, application.id, "roomRevealed")
+        }
+      />
+    ) : null;
+
+  // ONE primary panel per application, in workflow order: decision ->
+  // complete technical check -> assessment locked -> continue assessment ->
+  // meeting / next step -> awaiting review. The technical check and the
+  // role assessment stay clearly separate steps.
+  if (workflow.isRejected) {
+    return (
+      <div className="next-step-panel next-step-panel--gray">
+        <div className="next-step-icon">
+          <FileText size={22} />
+        </div>
+        <div className="next-step-body">
+          <span className="candidate-checks-eyebrow">DECISION</span>
+          <h3>Decision: thank you for your interest</h3>
+          <p className="next-step-copy">
+            {
+              "After careful consideration, we have decided to move forward with other candidates whose profiles more closely match this role. Thank you for applying. We post new roles regularly and would welcome your application again in the future."
+            }
+          </p>
+          <Link href="/careers" className="button button-blue w-full sm:w-auto">
+            Browse jobs <ArrowUpRight size={16} />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (workflow.isHired) {
+    return (
+      <div className="next-step-panel next-step-panel--green">
+        <div className="next-step-icon">
+          <CheckCircle2 size={22} />
+        </div>
+        <div className="next-step-body">
+          <span className="candidate-checks-eyebrow">DECISION</span>
+          <h3>Decision: Welcome to the team!</h3>
+          <p className="next-step-copy">
+            {
+              "We're delighted to have you onboard. Our team will reach out shortly with your offer details, start date, and onboarding steps. Please watch your inbox."
+            }
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!workflow.techCompleted) {
+    return (
+      <>
+      <div className="next-step-panel">
+        <div className="next-step-icon">
+          <Laptop size={22} />
+        </div>
+        <div className="next-step-body">
+          <span className="candidate-checks-eyebrow">YOUR NEXT STEP</span>
+          <h3>Complete your technical check</h3>
+          <p className="next-step-copy">
+            {
+              "Confirm the computer, connection, and browser you plan to use for this application. This technical check is separate from a role assessment: if the recruitment team advances you to Shortlisted, any role assessment will appear here as a separate next step."
+            }
+          </p>
+          <Link href={assessmentUrl} className="button button-blue w-full sm:w-auto">
+            {application.techCheck?.status === "in_progress"
+              ? "Continue your check"
+              : "Complete your check"}{" "}
+            <ArrowRight size={15} />
+          </Link>
+          {meetingLink && (
+            <p className="next-step-instructions">
+              <strong>Also ready:</strong> your meeting / next step is
+              available. {meetingLink}
+            </p>
+          )}
+        </div>
+      </div>
+      {meetingFlow}
+      </>
+    );
+  }
 
   if (
-    application.status === "Shortlisted" &&
-    (application.meetLink || application.nextStep?.roomLink)
+    assessment?.required &&
+    !workflow.assessmentUnlocked &&
+    !workflow.assessmentCompleted
   ) {
-    const nextStep = application.nextStep;
-    // When a room-level link is configured, reveal it after the configured
-    // wait. The flow never performs a silent third-party request.
-    const hasFlow = Boolean(nextStep?.roomLink);
+    return (
+      <>
+      <div className="next-step-panel next-step-panel--gray">
+        <div className="next-step-icon">
+          <Lock size={22} />
+        </div>
+        <div className="next-step-body">
+          <span className="candidate-checks-eyebrow">YOUR NEXT STEP</span>
+          <h3>Role assessment is locked for now</h3>
+          <p className="next-step-copy">
+            {
+              "Your technical check is saved. The role assessment stays locked until the recruitment team advances your application to Shortlisted. We will email you when there is an update."
+            }
+          </p>
+          <span className="candidate-checks-progress">
+            Technical check recorded
+          </span>
+          {meetingLink && (
+            <p className="next-step-instructions">
+              <strong>Also ready:</strong> your meeting / next step is
+              available. {meetingLink}
+            </p>
+          )}
+        </div>
+      </div>
+      {meetingFlow}
+      </>
+    );
+  }
 
-    const handleOpenBriefing = (e: React.MouseEvent<HTMLAnchorElement>) => {
-      e.preventDefault();
-      if (hasFlow) {
-        recordCandidateFootprint(token, application.id, "proceed");
-        setFlowOpen(true);
-        return;
-      }
-      recordCandidateFootprint(token, application.id, "proceed");
-      window.open(application.meetLink as string, "_blank", "noreferrer");
-    };
+  if (workflow.assessmentUnlocked && !workflow.assessmentCompleted) {
+    return (
+      <>
+      <div className="next-step-panel">
+        <div className="next-step-icon">
+          <ClipboardCheck size={22} />
+        </div>
+        <div className="next-step-body">
+          <span className="candidate-checks-eyebrow">YOUR NEXT STEP</span>
+          <h3>Continue assessment</h3>
+          <p className="next-step-copy">
+            {assessment?.title ?? "Your role assessment"}.{" "}
+            {assessment?.status === "in_progress"
+              ? `Your saved progress is ${assessment.answered} of ${assessment.total} questions.`
+              : "This assessment is matched to the work in this role."}
+          </p>
+          <span className="candidate-checks-progress">
+            {assessment?.completedChecks ?? 1} of{" "}
+            {assessment?.totalChecks ?? 2} checks complete
+          </span>
+          <Link href={assessmentUrl} className="button button-blue w-full sm:w-auto">
+            Continue assessment <ArrowRight size={15} />
+          </Link>
+          {meetingLink && (
+            <p className="next-step-instructions">
+              <strong>Also ready:</strong> your meeting / next step is
+              available. {meetingLink}
+            </p>
+          )}
+        </div>
+      </div>
+      {meetingFlow}
+      </>
+    );
+  }
+
+  if (workflow.hasMeeting) {
+    const nextStep = application.nextStep;
+    const hasFlow = Boolean(nextStep?.roomLink);
 
     return (
       <>
@@ -439,10 +649,11 @@ function NextStepPanel({
             <Video size={22} />
           </div>
           <div className="next-step-body">
+            <span className="candidate-checks-eyebrow">YOUR NEXT STEP</span>
             <h3>
               {hasFlow
                 ? "Your next step: your private room"
-                : "Your next steps"}
+                : "Your next step: your meeting"}
             </h3>
             <p className="next-step-copy">
               Congratulations on being shortlisted!{" "}
@@ -450,159 +661,272 @@ function NextStepPanel({
                 ? "Click the button below and your private room will be set up for you."
                 : "Your official SwiftJob briefing is ready. Open it below and follow the instructions."}
             </p>
-            <a
-              href={application.meetLink ?? (hasFlow ? "#" : undefined)}
-              onClick={handleOpenBriefing}
-              target={application.meetLink ? "_blank" : undefined}
-              rel="noreferrer"
-              className="next-step-link"
-            >
-              {hasFlow ? (
-                <>
-                  Start your next step <ArrowUpRight size={16} />
-                </>
-              ) : (
-                <>
-                  Open your SwiftJob briefing <ArrowUpRight size={16} />
-                </>
-              )}
-            </a>
-                                  </div>
+            {meetingLink}
+          </div>
         </div>
 
-        {hasFlow && nextStep && (
-          <NextStepFlow
-            open={flowOpen}
-            onClose={() => setFlowOpen(false)}
-            config={{
-              backgroundUrl: nextStep.backgroundUrl,
-              roomLink: nextStep.roomLink,
-              delaySeconds: nextStep.delaySeconds,
-            }}
-            onRevealed={() =>
-              recordCandidateFootprint(token, application.id, "roomRevealed")
-            }
-          />
-        )}
+        {meetingFlow}
 
       </>
     );
   }
 
-  const step = NEXT_STEPS[application.status];
-  if (!step) {
+  // Completed assessment outranks the generic New/Reviewing panels below:
+  // if the status regressed off Shortlisted after completion, still show
+  // the completed state rather than "awaiting review" / "in review".
+  if (workflow.assessmentCompleted) {
     return (
-      <div className="next-step-panel next-step-panel--blue">
+      <div className="next-step-panel next-step-panel--green">
+        <div className="next-step-icon">
+          <CheckCircle2 size={22} />
+        </div>
+        <div className="next-step-body">
+          <span className="candidate-checks-eyebrow">YOUR NEXT STEP</span>
+          <h3>
+            {assessment?.title ?? "Role assessment"} completed - awaiting review
+          </h3>
+          <p className="next-step-copy">
+            Your technical check and role assessment are attached to this
+            application. Our team will review them with your application and
+            email you when there is an update.
+          </p>
+          <span className="candidate-checks-progress">
+            {assessment?.completedChecks != null &&
+            assessment?.totalChecks != null
+              ? `${assessment.completedChecks} of ${assessment.totalChecks} checks complete`
+              : "2 of 2 checks complete"}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // Awaiting review: required checks are done and no meeting is ready yet.
+  if (application.status === "New") {
+    return (
+      <div className="next-step-panel">
         <div className="next-step-icon">
           <Clock size={22} />
         </div>
         <div className="next-step-body">
-          <h3>Your application is with our team</h3>
+          <span className="candidate-checks-eyebrow">YOUR NEXT STEP</span>
+          <h3>Application received - awaiting review</h3>
           <p className="next-step-copy">
-            We'll email you as soon as your status changes. Keep an eye on your
-            inbox (including spam/junk).
+            {
+              "Our team has received your application and will review it shortly. If your profile matches the role, we will reach out to arrange the next steps. We will email you when your status changes."
+            }
           </p>
         </div>
       </div>
     );
   }
 
-  const icon =
-    step.tone === "green" ? (
-      <CheckCircle2 size={22} />
-    ) : step.tone === "gray" ? (
-      <FileText size={22} />
-    ) : (
-      <Clock size={22} />
+  if (application.status === "Reviewing") {
+    return (
+      <div className="next-step-panel">
+        <div className="next-step-icon">
+          <Clock size={22} />
+        </div>
+        <div className="next-step-body">
+          <span className="candidate-checks-eyebrow">YOUR NEXT STEP</span>
+          <h3>Your application is in review</h3>
+          <p className="next-step-copy">
+            {
+              "Our recruitment team is taking a closer look at your experience and skills against the role, and aims to review applications within 2-3 business days. We will email you when your status changes."
+            }
+          </p>
+        </div>
+      </div>
     );
+  }
 
   return (
-    <div className={`next-step-panel next-step-panel--${step.tone}`}>
-      <div className="next-step-icon">{icon}</div>
+    <div
+      className={`next-step-panel${
+        workflow.checksComplete ? " next-step-panel--green" : ""
+      }`}
+    >
+      <div className="next-step-icon">
+        {workflow.checksComplete ? (
+          <CheckCircle2 size={22} />
+        ) : (
+          <Clock size={22} />
+        )}
+      </div>
       <div className="next-step-body">
-        <h3>{step.title}</h3>
-        <p className="next-step-copy">{step.body}</p>
+        <span className="candidate-checks-eyebrow">YOUR NEXT STEP</span>
+        <h3>
+          {application.status === "Shortlisted"
+            ? workflow.assessmentCompleted
+              ? `${assessment?.title ?? "Role assessment"} completed - awaiting review`
+              : "Checks complete - awaiting review"
+            : "Your application is with our team"}
+        </h3>
+        <p className="next-step-copy">
+          {application.status === "Shortlisted"
+            ? workflow.assessmentCompleted
+              ? "Your technical check and role assessment are attached to this application. Our team will review them with your application and email you when there is an update."
+              : "Your technical check is attached to this application. Our team can now review it and will email you when there is an update."
+            : "We will email you as soon as your status changes. Please keep an eye on your inbox (including spam/junk)."}
+        </p>
+        {workflow.checksComplete && (
+          <span className="candidate-checks-progress">
+            {assessment?.completedChecks != null &&
+            assessment?.totalChecks != null
+              ? `${assessment.completedChecks} of ${assessment.totalChecks} checks complete`
+              : workflow.assessmentCompleted
+                ? "2 of 2 checks complete"
+                : "1 of 1 check complete"}
+          </span>
+        )}
       </div>
     </div>
   );
 }
 
-function CandidateChecksPanel({ application }: { application: Application }) {
-  const techCheck = application.techCheck;
-  const assessment = application.assessment;
-  const assessmentUrl = `/assessment?id=${encodeURIComponent(application.id)}&email=${encodeURIComponent(application.email)}&ref=${encodeURIComponent(application.referenceCode)}&job=${encodeURIComponent(application.jobSlug ?? "")}`;
+function ApplicationTimeline({ application }: { application: Application }) {
+  const workflow = getWorkflowState(application);
+  type TimelineStep = {
+    label: string;
+    note: string;
+    state: "complete" | "current" | "upcoming";
+    stateLabel: string;
+  };
 
-  if (!techCheck || techCheck.status !== "completed") {
-    return (
-      <div className="candidate-checks-panel candidate-checks-panel--required">
-        <div className="candidate-checks-panel-icon"><Laptop size={22} /></div>
-        <div className="candidate-checks-panel-body">
-          <span className="candidate-checks-eyebrow">NEXT REQUIRED STEP</span>
-          <h3>Complete your technical check</h3>
-          <p>Confirm the computer, connection, and browser you plan to use for this application. If the recruitment team advances you, any role assessment will appear here as a separate next step.</p>
-          <Link href={assessmentUrl} className="button button-blue">
-            {techCheck?.status === "in_progress" ? "Continue your check" : "Complete your check"} <ArrowRight size={15} />
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  const shortlistedNote = !workflow.reachedShortlisted
+    ? "Only if your application advances"
+    : workflow.assessmentCompleted
+      ? "Assessment completed"
+      : workflow.assessmentUnlocked
+        ? "Assessment unlocked"
+        : !workflow.techCompleted
+          ? workflow.assessmentRequired
+            ? "Complete the technical check to unlock the assessment"
+            : "Shortlisted for this role"
+          : workflow.assessmentRequired
+            ? "Shortlisted - assessment unlocked"
+            : "Shortlisted - no role assessment required for this role";
 
-  if (!assessment?.required) {
-    return (
-      <div className="candidate-checks-panel candidate-checks-panel--complete">
-        <div className="candidate-checks-panel-icon"><CheckCircle2 size={22} /></div>
-        <div className="candidate-checks-panel-body">
-          <span className="candidate-checks-eyebrow">CHECKS COMPLETE</span>
-          <h3>Your application checks are complete</h3>
-          <p>Your technical check is attached to this application. Our team can now review it.</p>
-          <span className="candidate-checks-progress">1 of 1 check complete</span>
-        </div>
-      </div>
-    );
-  }
+  const shortlistedCurrent =
+    application.status === "Shortlisted" &&
+    !workflow.checksComplete &&
+    !workflow.hasMeeting;
 
-  if (!assessment.available) {
-    return (
-      <div className="candidate-checks-panel">
-        <div className="candidate-checks-panel-icon"><Lock size={22} /></div>
-        <div className="candidate-checks-panel-body">
-          <span className="candidate-checks-eyebrow">NEXT STAGE</span>
-          <h3>Role assessment not unlocked yet</h3>
-          <p>Your technical check is saved. The recruitment team will unlock the role-specific assessment if your application advances, and will email you when there is an update.</p>
-          <span className="candidate-checks-progress">Technical check recorded</span>
-        </div>
-      </div>
-    );
-  }
-
-  if (assessment.status === "completed") {
-    return (
-      <div className="candidate-checks-panel candidate-checks-panel--complete">
-        <div className="candidate-checks-panel-icon"><CheckCircle2 size={22} /></div>
-        <div className="candidate-checks-panel-body">
-          <span className="candidate-checks-eyebrow">CHECKS COMPLETE</span>
-          <h3>{assessment.title ?? "Role assessment"} completed</h3>
-          <p>Your technical check and role assessment are attached to this application. Our team will review them with your application.</p>
-          <span className="candidate-checks-progress">{assessment.completedChecks ?? 2} of {assessment.totalChecks ?? 2} checks complete</span>
-        </div>
-      </div>
-    );
-  }
+  const steps: TimelineStep[] = [
+    {
+      label: "Received",
+      note: `Applied ${format(new Date(application.createdAt), "MMM d, yyyy")}`,
+      state: "complete",
+      stateLabel: "Completed",
+    },
+    {
+      label: "In review",
+      note:
+        application.status === "New"
+          ? "Waiting for the team to pick this up"
+          : application.status === "Reviewing"
+            ? "Team is reviewing your application"
+            : "Review complete",
+      state:
+        application.status === "New" || application.status === "Reviewing"
+          ? "current"
+          : "complete",
+      stateLabel:
+        application.status === "New" || application.status === "Reviewing"
+          ? "Current step"
+          : "Completed",
+    },
+    {
+      label: "Shortlisted",
+      note: shortlistedNote,
+      state: !workflow.reachedShortlisted
+        ? "upcoming"
+        : shortlistedCurrent
+          ? "current"
+          : "complete",
+      stateLabel: !workflow.reachedShortlisted
+        ? workflow.isDecision
+          ? "Not reached"
+          : "Upcoming"
+        : shortlistedCurrent
+          ? "Current step"
+          : "Completed",
+    },
+    {
+      label: "Next step",
+      note: !workflow.reachedShortlisted
+        ? "Only if your application advances"
+        : workflow.hasMeeting
+          ? "Meeting / next step is ready"
+          : workflow.checksComplete
+            ? "With the team for review after your checks"
+            : "After your technical check and any role assessment",
+      state: !workflow.reachedShortlisted
+        ? "upcoming"
+        : workflow.isHired
+          ? "complete"
+          : workflow.hasMeeting || workflow.checksComplete
+            ? "current"
+            : "upcoming",
+      stateLabel: !workflow.reachedShortlisted
+        ? workflow.isDecision
+          ? "Not reached"
+          : "Upcoming"
+        : workflow.isHired
+          ? "Completed"
+          : workflow.hasMeeting || workflow.checksComplete
+            ? "Current step"
+            : "Upcoming",
+    },
+    {
+      label: "Decision",
+      note: workflow.isHired
+        ? "Hired for this role"
+        : workflow.isRejected
+          ? "Not selected for this role"
+          : "We will email you when a decision is made",
+      state: workflow.isDecision ? "complete" : "upcoming",
+      stateLabel: workflow.isDecision ? "Completed" : "Upcoming",
+    },
+  ];
 
   return (
-    <div className="candidate-checks-panel">
-      <div className="candidate-checks-panel-icon"><ClipboardCheck size={22} /></div>
-      <div className="candidate-checks-panel-body">
-        <span className="candidate-checks-eyebrow">NEXT REQUIRED STEP</span>
-        <h3>Continue assessment</h3>
-        <p>{assessment.title ?? "Your role assessment"}. {assessment.status === "in_progress" ? `Your saved progress is ${assessment.answered} of ${assessment.total} questions.` : "This assessment is matched to the work in this role."}</p>
-        <span className="candidate-checks-progress">{assessment.completedChecks ?? 1} of {assessment.totalChecks ?? 2} checks complete</span>
-        <Link href={assessmentUrl} className="button button-blue">
-          Continue assessment <ArrowRight size={15} />
-        </Link>
-      </div>
-    </div>
+    <section className="candidate-detail-section">
+      <h3>Application timeline</h3>
+      <ol className="info-grid">
+        {steps.map((step) => (
+          <li
+            className="info-item"
+            key={step.label}
+            aria-current={step.state === "current" ? "step" : undefined}
+          >
+            <label>{step.label}</label>
+            <span className="candidate-app-card-meta">
+              <span>{step.note}</span>
+              <span className="candidate-app-card-dot" />
+              <span
+                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                  step.state === "complete"
+                    ? "bg-green-100 text-green-800"
+                    : step.state === "current"
+                      ? "bg-blue-100 text-blue-800"
+                      : "bg-gray-100 text-gray-800"
+                }`}
+              >
+                {step.state === "complete" ? (
+                  <CheckCircle2 size={12} />
+                ) : step.state === "current" ? (
+                  <Clock size={12} />
+                ) : (
+                  <Lock size={12} />
+                )}{" "}
+                {step.stateLabel}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -638,12 +962,16 @@ function ApplicationDetail({
             </span>
           </p>
         </div>
-        <StatusBadge status={application.status} className="status-badge-lg" />
+        <StatusBadge
+          status={application.status}
+          className="status-badge-lg"
+          assessmentUnlocked={Boolean(application.assessment?.available)}
+        />
       </div>
 
       <NextStepPanel application={application} token={token} />
 
-      <CandidateChecksPanel application={application} />
+      <ApplicationTimeline application={application} />
 
       <section className="candidate-detail-section">
         <h3>Contact &amp; background</h3>

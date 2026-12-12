@@ -9,6 +9,7 @@ import {
   AlertCircle,
   X,
   Briefcase,
+  Search,
 } from "lucide-react";
 import type { Job } from "@/data/jobs";
 import type { ApplicationQuestion } from "@/lib/applicationQuestions";
@@ -22,6 +23,32 @@ interface AdminJob extends Job {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  // Structured columns (migration 020). The write API accepts them via
+  // workers-api/src/services/jobs.ts normalizeInput (validated there).
+  region?: string | null;
+  salaryMinCents?: number | null;
+  salaryMaxCents?: number | null;
+  salaryCurrency?: string | null;
+  salaryPeriod?: string | null;
+  expiresAt?: string | null;
+  isFeatured?: boolean;
+}
+
+// Structured fields (region, salary cents/currency/period, expiresAt) are
+// accepted by normalizeInput in workers-api/src/services/jobs.ts, which
+// validates them and rejects invalid values with a 400.
+
+// An active job past its expiresAt is hidden by the public API, so admin
+// must not present it as "Live": it gets its own Expired badge/count/tab.
+function isExpiredJob(job: Pick<AdminJob, "expiresAt">): boolean {
+  if (!job.expiresAt) return false;
+  // Date-only values (the editor's date picker, before EOD storage on save)
+  // expire at the end of that UTC day, mirroring workers-api jobs.ts.
+  const raw = /^\d{4}-\d{2}-\d{2}$/.test(job.expiresAt)
+    ? `${job.expiresAt}T23:59:59.999Z`
+    : job.expiresAt;
+  const time = Date.parse(raw);
+  return !Number.isNaN(time) && time <= Date.now();
 }
 
 const EMPLOYMENT_TYPES = ["Full-time", "Part-time", "Contract"];
@@ -61,6 +88,10 @@ function toForm(job: Job): FormState {
       form[key] = String(value ?? "");
     }
   }
+  // isFeatured is a boolean toggle in the editor, held in the form as a
+  // "true"/"false" string (see EMPTY_FORM + handleSubmit); normalize any
+  // missing/other value (e.g. a job predating the field) to "false".
+  form.isFeatured = form.isFeatured === "true" ? "true" : "false";
   return form;
 }
 
@@ -73,6 +104,12 @@ const EMPTY_FORM: FormState = {
   experienceLevel: "Entry-Level",
   experience: "",
   compensation: "",
+  region: "",
+  salaryMinCents: "",
+  salaryMaxCents: "",
+  salaryCurrency: "",
+  salaryPeriod: "",
+  expiresAt: "",
   referralRewardCents: "8000",
   postedDate: "",
   summary: "",
@@ -87,6 +124,7 @@ const EMPTY_FORM: FormState = {
   hiringProcess: "",
   applicationQuestions: "",
   isActive: "true",
+  isFeatured: "false",
 };
 
 function JobEditor({
@@ -130,6 +168,12 @@ function JobEditor({
       isActive: f.isActive === "true" ? "false" : "true",
     }));
 
+  const toggleFeatured = () =>
+    setForm((f) => ({
+      ...f,
+      isFeatured: f.isFeatured === "true" ? "false" : "true",
+    }));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -152,6 +196,7 @@ function JobEditor({
         }
       }
       payload.isActive = form.isActive === "true";
+      payload.isFeatured = form.isFeatured === "true";
       await onSave(payload);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save job");
@@ -173,6 +218,12 @@ function JobEditor({
       />
     </div>
   );
+
+  // An active-but-expired job must not read "Live" in the editor either
+  // (same predicate as the list badge/counts); isExpiredJob accepts the
+  // form's expiresAt string (full stored ISO or a picked date-only value).
+  const formExpired =
+    form.isActive !== "false" && isExpiredJob({ expiresAt: form.expiresAt });
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -335,19 +386,102 @@ function JobEditor({
                   required
                 />
               </div>
+              {/* Structured fields (migration 020), validated server-side in
+                  normalizeInput. Salary amounts are stored in cents. */}
+              <div className="job-editor-field">
+                <label>Region</label>
+                <select value={form.region ?? ""} onChange={set("region")}>
+                  <option value="">Not set</option>
+                  <option value="US">United States</option>
+                  <option value="GB">United Kingdom</option>
+                  <option value="CA">Canada</option>
+                  <option value="IE">Ireland</option>
+                  <option value="GLOBAL">Global remote</option>
+                </select>
+              </div>
+              <div className="job-editor-field">
+                <label>Salary minimum (cents)</label>
+                <input
+                  inputMode="numeric"
+                  value={form.salaryMinCents ?? ""}
+                  onChange={set("salaryMinCents")}
+                  placeholder="e.g. 300000 = $3,000.00"
+                />
+                <span className="job-editor-help">Leave blank if unset.</span>
+              </div>
+              <div className="job-editor-field">
+                <label>Salary maximum (cents)</label>
+                <input
+                  inputMode="numeric"
+                  value={form.salaryMaxCents ?? ""}
+                  onChange={set("salaryMaxCents")}
+                  placeholder="e.g. 650000 = $6,500.00"
+                />
+                <span className="job-editor-help">Leave blank if unset.</span>
+              </div>
+              <div className="job-editor-field">
+                <label>Salary currency</label>
+                <input
+                  value={form.salaryCurrency ?? ""}
+                  onChange={set("salaryCurrency")}
+                  placeholder="USD, GBP, CAD, EUR"
+                />
+              </div>
+              <div className="job-editor-field">
+                <label>Salary period</label>
+                <select
+                  value={form.salaryPeriod ?? ""}
+                  onChange={set("salaryPeriod")}
+                >
+                  <option value="">Not set</option>
+                  <option value="hour">Hour</option>
+                  <option value="day">Day</option>
+                  <option value="week">Week</option>
+                  <option value="month">Month</option>
+                  <option value="year">Year</option>
+                </select>
+              </div>
+              <div className="job-editor-field">
+                <label>Expires at</label>
+                <input
+                  type="date"
+                  value={(form.expiresAt ?? "").slice(0, 10)}
+                  onChange={set("expiresAt")}
+                />
+                <span className="job-editor-help">Date-only expiry stays live through the end of that day.</span>
+              </div>
               <div className="job-editor-field job-editor-toggle">
                 <label>Status</label>
                 <button
                   type="button"
-                  className={`admin-active-toggle ${form.isActive === "false" ? "is-off" : ""}`}
+                  className={`admin-active-toggle ${form.isActive === "false" || formExpired ? "is-off" : ""}`}
                   onClick={toggleActive}
                 >
-                  {form.isActive === "false" ? (
+                  {form.isActive === "false" || formExpired ? (
                     <EyeOff size={14} />
                   ) : (
                     <Eye size={14} />
                   )}
-                  {form.isActive === "false" ? " Hidden" : " Live"}
+                  {form.isActive === "false"
+                    ? " Hidden"
+                    : formExpired
+                      ? " Expired"
+                      : " Live"}
+                </button>
+              </div>
+              <div className="job-editor-field job-editor-toggle">
+                <label>Featured</label>
+                <button
+                  type="button"
+                  className={`admin-active-toggle ${form.isFeatured === "true" ? "" : "is-off"}`}
+                  onClick={toggleFeatured}
+                >
+                  {form.isFeatured === "true" ? (
+                    <Eye size={14} />
+                  ) : (
+                    <EyeOff size={14} />
+                  )}
+                  {form.isFeatured === "true" ? " Featured" : " Not featured"}
                 </button>
               </div>
             </div>
@@ -450,13 +584,53 @@ export function JobsAdmin({ token }: { token: string }) {
   const [error, setError] = useState("");
   const [editorOpen, setEditorOpen] = useState<null | "new" | AdminJob>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [statusTab, setStatusTab] = useState<
+    "all" | "live" | "expired" | "hidden"
+  >("all");
+  const [search, setSearch] = useState("");
 
   const departments = useMemo(
     () => [...new Set(jobs.map((j) => j.department))].sort(),
     [jobs],
   );
-  const liveCount = jobs.filter((job) => job.isActive).length;
-  const hiddenCount = jobs.length - liveCount;
+  const liveCount = jobs.filter(
+    (job) => job.isActive && !isExpiredJob(job),
+  ).length;
+  const expiredCount = jobs.filter(
+    (job) => job.isActive && isExpiredJob(job),
+  ).length;
+  const hiddenCount = jobs.length - liveCount - expiredCount;
+
+  // Client-side only (existing GET /api/admin/jobs fetch): status tab +
+  // title/slug search, sorted postedDate descending. The repository already
+  // orders by postedDate desc, but re-sorting here keeps the order stable
+  // after local toggle/delete updates and if the API order ever changes.
+  // Title is the tie-break because many roles share one bulk-seeded date.
+  const visibleJobs = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    const filtered = jobs.filter((job) => {
+      if (statusTab === "live" && (!job.isActive || isExpiredJob(job)))
+        return false;
+      if (statusTab === "expired" && !(job.isActive && isExpiredJob(job)))
+        return false;
+      if (statusTab === "hidden" && job.isActive) return false;
+      if (
+        query &&
+        !job.title.toLowerCase().includes(query) &&
+        !job.slug.toLowerCase().includes(query)
+      ) {
+        return false;
+      }
+      return true;
+    });
+    return [...filtered].sort((a, b) => {
+      const aTime = Date.parse(a.postedDate);
+      const bTime = Date.parse(b.postedDate);
+      const diff =
+        (Number.isNaN(bTime) ? 0 : bTime) - (Number.isNaN(aTime) ? 0 : aTime);
+      return diff !== 0 ? diff : a.title.localeCompare(b.title);
+    });
+  }, [jobs, statusTab, search]);
 
   const loadJobs = async () => {
     setLoading(true);
@@ -538,7 +712,12 @@ export function JobsAdmin({ token }: { token: string }) {
             .filter(Boolean);
         }
       }
+      payload.applicationQuestions = String(payload.applicationQuestions ?? "")
+        .split(/\r?\n/)
+        .map((prompt, index) => ({ id: `custom-${index + 1}`, prompt: prompt.trim(), required: true }))
+        .filter((question) => question.prompt);
       payload.isActive = !job.isActive;
+      payload.isFeatured = Boolean(job.isFeatured);
       const res = await fetch(`${API_BASE}/api/admin/jobs/${job.id}`, {
         method: "PUT",
         headers: {
@@ -566,9 +745,10 @@ export function JobsAdmin({ token }: { token: string }) {
         <div className="admin-header-actions-inline">
           <span
             className="admin-count"
-            title="Total includes both live and hidden jobs"
+            title="Total includes live, expired and hidden jobs"
           >
-            {jobs.length} total · {liveCount} live · {hiddenCount} hidden
+            {jobs.length} total · {liveCount} live · {expiredCount} expired ·{" "}
+            {hiddenCount} hidden
           </span>
           <button
             className="button button-blue"
@@ -598,6 +778,87 @@ export function JobsAdmin({ token }: { token: string }) {
           <p>Add your first position to publish it on the careers page.</p>
         </div>
       ) : (
+        <>
+          <div
+            className="admin-tabs"
+            role="tablist"
+            aria-label="Filter jobs by status"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusTab === "all"}
+              className={`admin-tab ${statusTab === "all" ? "active" : ""}`}
+              onClick={() => setStatusTab("all")}
+            >
+              All ({jobs.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusTab === "live"}
+              className={`admin-tab ${statusTab === "live" ? "active" : ""}`}
+              onClick={() => setStatusTab("live")}
+            >
+              Live ({liveCount})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusTab === "expired"}
+              className={`admin-tab ${statusTab === "expired" ? "active" : ""}`}
+              onClick={() => setStatusTab("expired")}
+            >
+              Expired ({expiredCount})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={statusTab === "hidden"}
+              className={`admin-tab ${statusTab === "hidden" ? "active" : ""}`}
+              onClick={() => setStatusTab("hidden")}
+            >
+              Hidden ({hiddenCount})
+            </button>
+          </div>
+
+          <div className="admin-filters">
+            <div className="filter-group">
+              <div className="search-wrapper">
+                <Search size={18} />
+                <input
+                  type="search"
+                  placeholder="Search by title or slug..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="filter-input"
+                  aria-label="Search jobs by title or slug"
+                />
+              </div>
+            </div>
+          </div>
+
+          {visibleJobs.length === 0 ? (
+            <div className="admin-empty">
+              <Briefcase size={48} />
+              <h3>No jobs match</h3>
+              <p>
+                {search.trim()
+                  ? `No jobs in this view match "${search.trim()}" by title or slug.`
+                  : `No ${statusTab} jobs.`}
+              </p>
+              <button
+                type="button"
+                className="button button-outline button-sm"
+                onClick={() => {
+                  setSearch("");
+                  setStatusTab("all");
+                }}
+              >
+                Clear filter
+              </button>
+            </div>
+          ) : (
         <div className="admin-table-wrapper">
           <table className="admin-table">
             <thead>
@@ -612,7 +873,7 @@ export function JobsAdmin({ token }: { token: string }) {
               </tr>
             </thead>
             <tbody>
-              {jobs.map((job) => (
+              {visibleJobs.map((job) => (
                 <tr key={job.id}>
                   <td>
                     <div className="position-info">
@@ -642,9 +903,19 @@ export function JobsAdmin({ token }: { token: string }) {
                   </td>
                   <td>
                     <span
-                      className={`status-badge ${job.isActive ? "status-live" : "status-hidden"}`}
+                      className={`status-badge ${
+                        job.isActive && isExpiredJob(job)
+                          ? "status-pending"
+                          : job.isActive
+                            ? "status-live"
+                            : "status-hidden"
+                      }`}
                     >
-                      {job.isActive ? "Live" : "Hidden"}
+                      {job.isActive
+                        ? isExpiredJob(job)
+                          ? "Expired"
+                          : "Live"
+                        : "Hidden"}
                     </span>
                   </td>
                   <td>
@@ -687,6 +958,8 @@ export function JobsAdmin({ token }: { token: string }) {
             </tbody>
           </table>
         </div>
+          )}
+        </>
       )}
 
       {editorOpen && (

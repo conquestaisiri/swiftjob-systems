@@ -41,6 +41,20 @@ export class TechCheckAlreadyRunningError extends Error {
   }
 }
 
+export class TechCheckNotAvailableError extends Error {
+  constructor() {
+    super("This technical check is no longer available for this application.");
+    this.name = "TechCheckNotAvailableError";
+  }
+}
+
+// Terminal application statuses: no new tech-check token may be minted for
+// them, whoever holds the email/reference pair.
+const TECH_CHECK_BLOCKED_APPLICATION_STATUSES = new Set([
+  "Rejected",
+  "Hired",
+]);
+
 const ROW = (r: Record<string, unknown>): TokenRow => r as unknown as TokenRow;
 
 function getStoredStartTime(report: Record<string, unknown> | null): string | null {
@@ -132,6 +146,22 @@ export const techCheckService = {
   ): Promise<{ token: string; expiresAt: string }> {
     const { DATABASE_URL } = getEnv();
     const sql = neon(DATABASE_URL);
+    // Status gate at issuance: ownership is verified by the caller, but a
+    // terminal application must not mint new tokens. Fail closed if the
+    // application no longer exists.
+    const applicationRows = await sql(
+      `SELECT status FROM applications WHERE id = $1 LIMIT 1`,
+      [applicationId],
+    );
+    if (
+      !applicationRows ||
+      applicationRows.length === 0 ||
+      TECH_CHECK_BLOCKED_APPLICATION_STATUSES.has(
+        String(applicationRows[0].status),
+      )
+    ) {
+      throw new TechCheckNotAvailableError();
+    }
     const active = await sql(
       `SELECT expires_at FROM tech_check_tokens
        WHERE application_id = $1 AND used_at IS NULL

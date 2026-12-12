@@ -68,14 +68,103 @@ function slugify(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+// Channel -> utm_medium. Keys are the lowercased CHANNELS labels above;
+// unlisted channels are slugified, and a blank channel defaults to "organic".
+const CHANNEL_MEDIUM: Record<string, string> = {
+  "google ads": "cpc",
+  "meta ads": "paid_social",
+  "tiktok ads": "paid_social",
+  linkedin: "paid_social",
+  email: "email",
+  organic: "organic",
+  referral: "referral",
+  other: "other",
+};
+
+function utmMediumForChannel(channel: string | null | undefined): string {
+  const normalized = (channel ?? "").trim().toLowerCase();
+  return CHANNEL_MEDIUM[normalized] ?? (slugify(normalized) || "organic");
+}
+
+// utm_source: the campaign's own utmSource when set, otherwise the
+// slugified channel (e.g. "google-ads"), falling back to "organic".
+function utmSourceForChannel(
+  utmSource: string | null | undefined,
+  channel: string | null | undefined,
+): string {
+  const explicit = (utmSource ?? "").trim();
+  if (explicit) return explicit;
+  return slugify(channel ?? "") || "organic";
+}
+
+function buildCampaignUrl(campaign: {
+  slug: string;
+  channel?: string | null;
+  utmSource?: string | null;
+}): string {
+  // Copy the PUBLIC site origin, not the admin panel origin — the admin
+  // panel may live on a different domain than the landing pages.
+  const base = (
+    (import.meta.env.VITE_FRONTEND_URL as string | undefined) ??
+    "https://swiftjob.online"
+  ).replace(/\/$/, "");
+  const slug = slugify(campaign.slug) || "campaign";
+  const source = utmSourceForChannel(campaign.utmSource, campaign.channel);
+  const medium = utmMediumForChannel(campaign.channel);
+  return `${base}/campaign/${slug}?utm_source=${encodeURIComponent(source)}&utm_medium=${encodeURIComponent(medium)}&utm_campaign=${encodeURIComponent(slug)}`;
+}
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Fallback for non-secure contexts / older browsers: select a
+    // temporary textarea and use execCommand.
+    let textarea: HTMLTextAreaElement | null = null;
+    try {
+      textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      textarea.setSelectionRange(0, textarea.value.length);
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      textarea?.remove();
+    }
+  }
+}
+
+// CTA conversion as a percentage of visits. Returns null (hide the label)
+// unless both numbers are present and there is at least one visit.
+function formatConversionRate(
+  visits: unknown,
+  ctaClicks: unknown,
+): string | null {
+  if (typeof visits !== "number" || typeof ctaClicks !== "number") return null;
+  if (!Number.isFinite(visits) || !Number.isFinite(ctaClicks)) return null;
+  if (visits <= 0) return null;
+  const percent = (ctaClicks / visits) * 100;
+  return `${Number(percent.toFixed(1))}%`;
+}
+
 function CampaignEditor({
   campaign,
   jobs,
+  jobsLoaded,
+  jobsError,
   onSave,
   onClose,
 }: {
   campaign: AdminCampaign | null;
   jobs: AdminJobOption[];
+  jobsLoaded: boolean;
+  jobsError: boolean;
   onSave: (payload: Record<string, unknown>) => Promise<void>;
   onClose: () => void;
 }) {
@@ -143,8 +232,13 @@ function CampaignEditor({
     }
   };
 
-  // Preview must match the real route (/campaign/:slug), not a dead path.
-  const landing = `/campaign/${form.slug || "campaign"}${form.utmSource ? `?utm_source=${encodeURIComponent(form.utmSource)}` : ""}`;
+  // Preview must match the real route (/campaign/:slug) and the UTM link
+  // builder in the campaigns table, not a dead path.
+  const landing = buildCampaignUrl({
+    slug: form.slug || "campaign",
+    channel: form.channel,
+    utmSource: form.utmSource,
+  });
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -196,8 +290,13 @@ function CampaignEditor({
                     set("slug")(e);
                   }}
                   placeholder="warehouse-week"
+                  aria-describedby="campaign-slug-help"
                   required
                 />
+                <span className="opt" id="campaign-slug-help">
+                  Lowercase letters, numbers and hyphens only. Becomes the
+                  /campaign/ address and the utm_campaign value.
+                </span>
               </div>
               <div className="job-editor-field">
                 <label>Channel</label>
@@ -205,7 +304,14 @@ function CampaignEditor({
                   list="campaign-channels"
                   value={form.channel ?? ""}
                   onChange={set("channel")}
+                  aria-describedby="campaign-channel-help"
                 />
+                <span className="opt" id="campaign-channel-help">
+                  Sets utm_medium: Google Ads = cpc; Meta Ads, TikTok Ads
+                  and LinkedIn = paid_social; Email = email; Organic =
+                  organic; Referral = referral; Other = other. Any other
+                  value is slugified, and blank defaults to organic.
+                </span>
                 <datalist id="campaign-channels">
                   {CHANNELS.map((channel) => (
                     <option key={channel} value={channel} />
@@ -220,7 +326,12 @@ function CampaignEditor({
                   value={form.utmSource ?? ""}
                   onChange={set("utmSource")}
                   placeholder="meta / google / newsletter"
+                  aria-describedby="campaign-utm-source-help"
                 />
+                <span className="opt" id="campaign-utm-source-help">
+                  Sent as utm_source in the UTM link. Leave blank to derive
+                  it from the channel (for example, google-ads).
+                </span>
               </div>
               <div className="job-editor-field job-editor-field-full">
                 <label>
@@ -229,6 +340,12 @@ function CampaignEditor({
                 </label>
                 <select value={form.jobSlug ?? ""} onChange={set("jobSlug")}>
                   <option value="">Careers page (no specific role)</option>
+                  {form.jobSlug &&
+                    !jobs.some((job) => job.slug === form.jobSlug) && (
+                      <option value={form.jobSlug} disabled>
+                        {`${form.jobSlug} (${jobsLoaded ? "hidden or removed role" : jobsError ? "destination unavailable — could not load roles" : "current destination"})`}
+                      </option>
+                    )}
                   {jobs.map((job) => (
                     <option
                       key={job.slug}
@@ -277,7 +394,10 @@ function CampaignEditor({
 
             <div className="campaign-url-preview">
               {landing}
-              <span>Your ad destination</span>
+              <span>
+                Your ad destination · utm_medium is derived from Channel
+                above, utm_campaign from the slug
+              </span>
             </div>
           </div>
 
@@ -310,6 +430,8 @@ function CampaignEditor({
 export function CampaignsAdmin() {
   const [campaigns, setCampaigns] = useState<AdminCampaign[]>([]);
   const [jobs, setJobs] = useState<AdminJobOption[]>([]);
+  const [jobsLoaded, setJobsLoaded] = useState(false);
+  const [jobsError, setJobsError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editorOpen, setEditorOpen] = useState<AdminCampaign | "new" | null>(
@@ -334,9 +456,16 @@ export function CampaignsAdmin() {
     try {
       const res = await adminFetch("/api/admin/jobs");
       const data = await res.json();
-      setJobs(data.jobs ?? []);
+      // Guard the envelope: a malformed 200 must not flip jobsLoaded (which
+      // would mislabel the placeholder as "hidden or removed role").
+      if (!Array.isArray(data.jobs)) {
+        throw new Error("Unexpected jobs response");
+      }
+      setJobs(data.jobs.filter((j: { isActive?: boolean }) => j.isActive !== false));
+      setJobsLoaded(true);
     } catch {
       // Destination picker is optional; keep going without it.
+      setJobsError(true);
     }
   };
 
@@ -385,19 +514,14 @@ export function CampaignsAdmin() {
   };
 
   const copyLink = async (campaign: AdminCampaign) => {
-    // Copy the PUBLIC site origin, not the admin panel origin — the admin
-    // panel may live on a different domain than the landing pages.
-    const base = (
-      (import.meta.env.VITE_FRONTEND_URL as string | undefined) ??
-      "https://swiftjob.online"
-    ).replace(/\/$/, "");
-    const url = `${base}/campaign/${campaign.slug}${campaign.utmSource ? `?utm_source=${encodeURIComponent(campaign.utmSource)}` : ""}`;
-    try {
-      await navigator.clipboard.writeText(url);
+    const url = buildCampaignUrl(campaign);
+    if (await copyTextToClipboard(url)) {
       setCopied(campaign.id);
       setTimeout(() => setCopied(null), 1600);
-    } catch {
-      alert("Could not copy the link. Select the URL below if needed.");
+    } else {
+      alert(
+        "Could not copy the link. Select the URL in the UTM link column and copy it manually.",
+      );
     }
   };
 
@@ -456,6 +580,7 @@ export function CampaignsAdmin() {
               <tr>
                 <th>Campaign</th>
                 <th>Channel</th>
+                <th>UTM link</th>
                 <th>Destination</th>
                 <th>Visits</th>
                 <th>CTA clicks</th>
@@ -482,6 +607,14 @@ export function CampaignsAdmin() {
                     </div>
                   </td>
                   <td>
+                    <div
+                      className="position-experience"
+                      style={{ wordBreak: "break-all", maxWidth: 300 }}
+                    >
+                      {buildCampaignUrl(campaign)}
+                    </div>
+                  </td>
+                  <td>
                     <div className="position-experience">
                       {campaign.jobSlug
                         ? (jobTitles.get(campaign.jobSlug) ?? campaign.jobSlug)
@@ -489,7 +622,21 @@ export function CampaignsAdmin() {
                     </div>
                   </td>
                   <td className="campaign-stat">{campaign.visits}</td>
-                  <td className="campaign-stat">{campaign.ctaClicks}</td>
+                  <td className="campaign-stat">
+                    {campaign.ctaClicks}
+                    {formatConversionRate(
+                      campaign.visits,
+                      campaign.ctaClicks,
+                    ) && (
+                      <div className="position-experience">
+                        {formatConversionRate(
+                          campaign.visits,
+                          campaign.ctaClicks,
+                        )}{" "}
+                        CTA conversion
+                      </div>
+                    )}
+                  </td>
                   <td className="campaign-stat">{campaign.applications}</td>
                   <td className="date-cell">
                     {formatDate(campaign.lastVisitAt)}
@@ -507,7 +654,7 @@ export function CampaignsAdmin() {
                         onClick={() => copyLink(campaign)}
                         disabled={busy === campaign.id}
                         className="action-btn"
-                        title="Copy landing page link"
+                        title="Copy UTM link"
                       >
                         {copied === campaign.id ? (
                           <Check size={16} />
@@ -553,6 +700,8 @@ export function CampaignsAdmin() {
         <CampaignEditor
           campaign={editorOpen === "new" ? null : editorOpen}
           jobs={jobs}
+          jobsLoaded={jobsLoaded}
+          jobsError={jobsError}
           onSave={saveCampaign}
           onClose={() => setEditorOpen(null)}
         />

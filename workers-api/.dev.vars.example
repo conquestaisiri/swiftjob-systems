@@ -11,9 +11,35 @@ DATABASE_URL=postgres://user:pass@host/db
 RESEND_API_KEY=
 # EMAIL_FROM                   Verified sender, e.g. "SwiftJob HR <no-reply@swiftjob.online>"
 EMAIL_FROM=
+# EMAIL_FROM_TRANSACTIONAL     Optional transactional sender (magic link, application
+#                              confirmation/status, technical check, HR notifications).
+#                              Falls back to EMAIL_FROM when blank/unset. Must use the
+#                              verified apex domain, e.g.
+#                              "SwiftJob Careers <careers@swiftjob.online>".
+#                              A different local-part on the same apex does NOT
+#                              separate reputation; only a distinct verified
+#                              subdomain does.
+EMAIL_FROM_TRANSACTIONAL=
+# EMAIL_FROM_OUTREACH          Optional outreach sender (referral invitations, admin
+#                              custom mail). Falls back to EMAIL_FROM when blank/unset.
+#                              Reserve a distinct verified subdomain for this stream,
+#                              e.g. "SwiftJob Updates <hello@news.swiftjob.online>".
+EMAIL_FROM_OUTREACH=
+# EMAIL_POSTAL_ADDRESS         Optional registered postal address shown in the shared
+#                              email footer. Leave blank to omit it entirely; never
+#                              invent an address. For a multi-line address, quote the
+#                              value in .dev.vars and use actual line breaks inside
+#                              the quotes (a literal backslash-n renders literally).
+#                              The value is trimmed and capped (300 chars total; the
+#                              footer shows the first 8 lines, each capped at 200
+#                              chars).
+EMAIL_POSTAL_ADDRESS=
 # HR_EMAIL                     Where HR/notification emails are sent
 HR_EMAIL=
-# SUPPORT_EMAIL                Support address shown in emails & referral pages (defaults to HR_EMAIL)
+# SUPPORT_EMAIL                Support address shown in emails & referral pages. Must
+#                              use the apex swiftjob.online or a valid subdomain of it
+#                              (e.g. support@news.swiftjob.online). Defaults to
+#                              HR_EMAIL, then careers@swiftjob.online.
 SUPPORT_EMAIL=
 # JWT_SECRET                   >= 32 chars, random. Signs admin &candidate tokens.
 JWT_SECRET=
@@ -21,6 +47,14 @@ JWT_SECRET=
 ADMIN_EMAIL=
 # ADMIN_PASSWORD            Admin login password
 ADMIN_PASSWORD=
+# TURNSTILE_SECRET_KEY       Cloudflare Turnstile secret. In production the API
+#                           fails closed when this is unset. For local dev, set
+#                           NODE_ENV=development below (or provide a dev key).
+TURNSTILE_SECRET_KEY=
+# NODE_ENV                   Set to development for local wrangler dev without a
+#                           Turnstile key. Production deploys set "production"
+#                           via wrangler.toml [vars]; never set development in prod.
+NODE_ENV=development
 # The former Backblaze MSI download integration was retired. No B2 variables
 # are required by the current Worker; tech-check submissions are stored in
 # Neon and the active production secret inventory is intentionally smaller.

@@ -35,7 +35,42 @@ const ACTION_LABELS: Record<string, string> = {
   "admin.content_applied_selected": "Content applied to selected",
   "admin.content_reset": "Content reverted to defaults",
   "admin.daily_limit_updated": "Daily send limit changed",
+  "download.requested": "Meeting app download requested",
 };
+
+const PLATFORM_LABELS: Record<string, string> = {
+  android: "Android",
+  windows: "Windows",
+  macos: "macOS",
+  ios: "iOS",
+  linux: "Linux",
+  other: "Other / unknown",
+};
+
+function activityTarget(ev: ActivityRow): string {
+  return ev.action === "download.requested" ? "Meeting app" : (ev.targetType ?? "—");
+}
+
+function activityDetails(ev: ActivityRow): string {
+  if (ev.action === "download.requested" && ev.detail) {
+    const platform =
+      typeof ev.detail.platform === "string"
+        ? (PLATFORM_LABELS[ev.detail.platform] ?? "Other / unknown")
+        : "Unknown platform";
+    const result =
+      ev.detail.result === "android"
+        ? "Android package offered"
+        : ev.detail.result === "windows"
+          ? "Windows installer offered"
+          : "No installer offered";
+    const country =
+      typeof ev.detail.country === "string"
+        ? ` · Country: ${ev.detail.country}`
+        : " · Country unavailable";
+    return `${platform} · ${result}${country}`;
+  }
+  return ev.detail ? JSON.stringify(ev.detail) : "—";
+}
 
 function actionLabel(action: string): string {
   return ACTION_LABELS[action] || action;
@@ -153,7 +188,11 @@ export function ActivityAdmin({ token }: { token: string }) {
                       {new Date(ev.createdAt).toLocaleString()}
                     </div>
                   </td>
-                  <td>{ev.actor}</td>
+                  <td>
+                    {ev.action === "download.requested"
+                      ? "Anonymous visitor"
+                      : ev.actor}
+                  </td>
                   <td>
                     <div className="activity-action">
                       {actionLabel(ev.action)}
@@ -161,10 +200,12 @@ export function ActivityAdmin({ token }: { token: string }) {
                     <div className="activity-code">{ev.action}</div>
                   </td>
                   <td>
-                    {ev.targetEmail ? (
+                    {ev.action === "download.requested" ? (
+                      activityTarget(ev)
+                    ) : ev.targetEmail ? (
                       <a href={`mailto:${ev.targetEmail}`}>{ev.targetEmail}</a>
                     ) : (
-                      (ev.targetType ?? "—")
+                      activityTarget(ev)
                     )}
                   </td>
                   <td>
@@ -188,7 +229,7 @@ export function ActivityAdmin({ token }: { token: string }) {
                   <td>
                     {ev.detail ? (
                       <div className="activity-code">
-                        {JSON.stringify(ev.detail)}
+                        {activityDetails(ev)}
                       </div>
                     ) : (
                       "—"

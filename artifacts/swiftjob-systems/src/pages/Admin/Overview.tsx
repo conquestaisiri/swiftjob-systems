@@ -11,6 +11,7 @@ import {
   WalletCards,
 } from "lucide-react";
 import { adminFetch } from "@/lib/adminApi";
+import { AnalyticsInsights } from "@/pages/Admin/AnalyticsInsights";
 
 const STATUS_ORDER = ["New", "Reviewing", "Shortlisted", "Rejected", "Hired"];
 
@@ -243,6 +244,13 @@ export function Overview() {
         ) : (
           <p className="overview-empty-line">No recent applications.</p>
         )}
+        <Link
+          href="/admin/applications"
+          className="overview-quick-link"
+          style={{ display: "inline-flex", marginTop: 12 }}
+        >
+          View all applications
+        </Link>
       </div>
 
       <div className="overview-section">
@@ -264,6 +272,8 @@ export function Overview() {
           </Link>
         </div>
       </div>
+
+      <AnalyticsInsights />
     </>
   );
 }

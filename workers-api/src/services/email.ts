@@ -50,23 +50,109 @@ function getBaseUrl(): string {
   return getPublicSiteUrl();
 }
 
-function addressDomain(address: string): string | null {
-  const bracketed = address.match(/<([^<>]+)>\s*$/);
-  const mailbox = (bracketed?.[1] ?? address).trim();
-  const at = mailbox.lastIndexOf("@");
-  if (at <= 0 || at === mailbox.length - 1) return null;
-  return mailbox.slice(at + 1).toLowerCase();
+const SWIFTJOB_DOMAIN_LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+const MAX_DOMAIN_LABEL_LENGTH = 63;
+const MAX_DOMAIN_LENGTH = 253;
+const MAX_LOCAL_PART_LENGTH = 64;
+const MAX_ADDRESS_LENGTH = 254;
+// RFC 5322 atext (ASCII only); a local part is dot-separated atoms of it, so
+// empty segments (leading/trailing/consecutive dots) also fail.
+const LOCAL_PART_ATOM = /^[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+$/;
+
+function hasValidLocalPart(mailbox: string): boolean {
+  if (mailbox.length > MAX_ADDRESS_LENGTH) return false;
+  const parts = mailbox.split("@");
+  if (parts.length !== 2) return false;
+  const local = parts[0];
+  return (
+    local.length >= 1 &&
+    local.length <= MAX_LOCAL_PART_LENGTH &&
+    local.split(".").every((segment) => LOCAL_PART_ATOM.test(segment))
+  );
 }
 
-/** Support address shown to candidates/recipients (SUPPORT_EMAIL > HR_EMAIL). */
+function isValidDisplayName(display: string): boolean {
+  // Strict shapes only: one whole quoted-string, or plain unquoted text.
+  // Escapes are honored only inside the quoted-string; a backslash or quote
+  // anywhere in the unquoted form (or a second quoted segment) is malformed.
+  // Unquoted text also rejects RFC specials/separators and control chars, but
+  // allows apostrophes, hyphens, dots, and non-ASCII letters (e.g. O'Brien,
+  // Anne-Marie, José García).
+  if (!display || /[\u0000-\u001F\u007F]/.test(display)) return false;
+  if (display.startsWith('"')) {
+    let content = "";
+    for (let i = 1; i < display.length; i++) {
+      const char = display[i];
+      if (char === "\\") {
+        if (i + 1 >= display.length) return false;
+        content += display[i + 1];
+        i++;
+        continue;
+      }
+      if (char === '"') {
+        return i === display.length - 1 && content.trim().length > 0;
+      }
+      content += char;
+    }
+    return false;
+  }
+  return !/["\\@,;<>[\]():]/.test(display);
+}
+
+function extractMailbox(address: string): string | null {
+  const trimmed = address.trim();
+  if (!trimmed || /[\r\n]/.test(trimmed)) return null;
+
+  if (trimmed.includes("<") || trimmed.includes(">")) {
+    // Single trailing bracketed form only: "Display Name <mailbox>".
+    const bracketed = trimmed.match(/^([^<>]*)<([^<>]+)>\s*$/);
+    if (!bracketed) return null;
+    const display = bracketed[1].trim();
+    if (!isValidDisplayName(display)) return null;
+    const mailbox = bracketed[2].trim();
+    if (!mailbox || /[\s,;<>]/.test(mailbox) || !hasValidLocalPart(mailbox)) {
+      return null;
+    }
+    return mailbox;
+  }
+
+  // Bare addr-spec: one mailbox, no display name or address list.
+  if (/[\s,;]/.test(trimmed) || !hasValidLocalPart(trimmed)) return null;
+  return trimmed;
+}
+
+function addressDomain(address: string): string | null {
+  const mailbox = extractMailbox(address);
+  if (!mailbox) return null;
+  const parts = mailbox.split("@");
+  if (parts.length !== 2) return null;
+  const [local, domain] = parts;
+  if (!local || !domain || /[\s,;<>]/.test(local)) return null;
+  return domain.toLowerCase();
+}
+
+/**
+ * Support address shown to candidates/recipients (SUPPORT_EMAIL > HR_EMAIL).
+ * The same rule as senders applies: apex swiftjob.online or a valid
+ * subdomain of it.
+ */
 export function getSupportEmail(): string {
   const candidates = [getEnv().SUPPORT_EMAIL, getHrEmail()];
   return (
     candidates
       .map((address) => (address ?? "").trim())
-      .find((address) => address && addressDomain(address) === "swiftjob.online") ||
+      .find((address) => address && isSwiftJobDomain(addressDomain(address))) ||
     FALLBACK_SUPPORT_EMAIL
   );
+}
+
+/**
+ * Bare support mailbox (display name stripped) for machine-use contexts:
+ * the Resend replyTo and mailto: hrefs. getSupportEmail() keeps the
+ * configured display form for addresses shown as readable text.
+ */
+export function getSupportMailbox(): string {
+  return extractMailbox(getSupportEmail()) ?? FALLBACK_SUPPORT_EMAIL;
 }
 
 function getEmailLogoUrl(): string {
@@ -95,13 +181,114 @@ function getResend(): Resend {
   return resendClient;
 }
 
-export function getFromAddress(): string {
-  const address = (getEnv().EMAIL_FROM ?? "").trim();
-  if (!address) throw new Error("EMAIL_FROM must be set");
-  if (addressDomain(address) !== "swiftjob.online") {
-    throw new Error("EMAIL_FROM must use the verified swiftjob.online domain");
+/**
+ * Test seam only: unit tests install a stub Resend client so
+ * classification/payload tests never send real mail. Production code never
+ * calls this; pass null to restore the lazily-created real client.
+ */
+export function setResendClientForTests(client: Resend | null): void {
+  resendClient = client;
+}
+
+/** Sender stream: transactional mail never shares reputation with outreach. */
+export type EmailStream = "transactional" | "outreach";
+
+function isSwiftJobDomain(domain: string | null): boolean {
+  if (!domain) return false;
+  const normalized = domain.toLowerCase();
+  // Reject empty labels (leading dot, trailing dot, consecutive dots) before
+  // label-level checks so every malformed shape fails closed.
+  if (
+    !normalized ||
+    normalized.length > MAX_DOMAIN_LENGTH ||
+    normalized.startsWith(".") ||
+    normalized.endsWith(".") ||
+    normalized.includes("..")
+  ) {
+    return false;
+  }
+  const labels = normalized.split(".");
+  if (
+    labels.some(
+      (label) =>
+        label.length > MAX_DOMAIN_LABEL_LENGTH ||
+        !SWIFTJOB_DOMAIN_LABEL.test(label),
+    )
+  ) {
+    return false;
+  }
+  // Allow the verified apex and its subdomains (e.g. news.swiftjob.online for
+  // the separate outreach stream), validating each subdomain label. Lookalikes
+  // such as evil-swiftjob.online or swiftjob.online.evil.com do not satisfy
+  // either check.
+  if (normalized === "swiftjob.online") return true;
+  if (!normalized.endsWith(".swiftjob.online")) return false;
+  const subdomain = normalized.slice(0, -".swiftjob.online".length);
+  if (!subdomain) return false;
+  return subdomain
+    .split(".")
+    .every((label) => SWIFTJOB_DOMAIN_LABEL.test(label));
+}
+
+function resolveFromAddress(
+  raw: string | undefined,
+  envVarName: string,
+): string {
+  const address = (raw ?? "").trim();
+  if (!address) throw new Error(`${envVarName} must be set`);
+  if (!isSwiftJobDomain(addressDomain(address))) {
+    throw new Error(
+      `${envVarName} must use the verified swiftjob.online domain`,
+    );
   }
   return address;
+}
+
+export function getFromAddress(): string {
+  return resolveFromAddress(getEnv().EMAIL_FROM, "EMAIL_FROM");
+}
+
+/**
+ * Transactional sender (magic link, application confirmation/status,
+ * technical check, and internal HR notifications). Falls back to EMAIL_FROM.
+ */
+export function getTransactionalFromAddress(): string {
+  const specific = (getEnv().EMAIL_FROM_TRANSACTIONAL ?? "").trim();
+  if (!specific) return getFromAddress();
+  return resolveFromAddress(specific, "EMAIL_FROM_TRANSACTIONAL");
+}
+
+/**
+ * Outreach sender (referral invitations, admin custom mail). Falls back to
+ * EMAIL_FROM.
+ */
+export function getOutreachFromAddress(): string {
+  const specific = (getEnv().EMAIL_FROM_OUTREACH ?? "").trim();
+  if (!specific) return getFromAddress();
+  return resolveFromAddress(specific, "EMAIL_FROM_OUTREACH");
+}
+
+export function getFromAddressForStream(stream: EmailStream): string {
+  return stream === "outreach"
+    ? getOutreachFromAddress()
+    : getTransactionalFromAddress();
+}
+
+/**
+ * Registered postal address shown in the shared email footer, or "" when
+ * EMAIL_POSTAL_ADDRESS is unset/blank (footer then renders unchanged).
+ */
+/** Slice by Unicode code points so a surrogate pair is never split. */
+function sliceByCodePoints(value: string, maxCodePoints: number): string {
+  return Array.from(value).slice(0, maxCodePoints).join("");
+}
+
+export function getEmailPostalAddress(): string {
+  // Trimmed and capped so a misconfigured huge value cannot bloat every email.
+  return sliceByCodePoints(
+    (getEnv().EMAIL_POSTAL_ADDRESS ?? "").trim(),
+    300,
+  );
 }
 
 function getHrEmail(): string {
@@ -130,15 +317,55 @@ export function htmlToText(html: string): string {
     .trim();
 }
 
-async function sendEmail(opts: {
+export interface ResendEmailPayload {
+  to: string;
+  subject: string;
+  html: string;
+  headers?: Record<string, string>;
+  tags?: Array<{ name: string; value: string }>;
+  text: string;
   from: string;
+  replyTo: string;
+}
+
+/**
+ * Build the exact object handed to Resend. Fields are enumerated explicitly
+ * so the internal `stream` (and any other caller-internal field) is never
+ * spread into the provider payload.
+ */
+export function buildResendEmailPayload(
+  opts: {
+    stream?: EmailStream;
+    to: string;
+    subject: string;
+    html: string;
+    headers?: Record<string, string>;
+    tags?: Array<{ name: string; value: string }>;
+  },
+  from: string,
+  replyTo: string,
+): ResendEmailPayload {
+  return {
+    to: opts.to,
+    subject: opts.subject,
+    html: opts.html,
+    headers: opts.headers,
+    tags: opts.tags,
+    text: htmlToText(opts.html),
+    from,
+    replyTo,
+  };
+}
+
+async function sendEmail(opts: {
+  stream: EmailStream;
   to: string;
   subject: string;
   html: string;
   headers?: Record<string, string>;
   tags?: Array<{ name: string; value: string }>;
 }): Promise<void> {
-  const from = getFromAddress();
+  const from = getFromAddressForStream(opts.stream);
   if (await emailDeliveryService.isSuppressed(opts.to)) {
     throw new Error("Email recipient is suppressed after a permanent bounce or spam complaint");
   }
@@ -156,13 +383,11 @@ async function sendEmail(opts: {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let shouldRetry = true;
     try {
-      const { data, error } = await resend.emails.send({
-        ...opts,
-        text: htmlToText(opts.html),
-        from,
-        // Replies go to the support inbox instead of the send-only address.
-        replyTo: getSupportEmail(),
-      }, { idempotencyKey });
+      // Replies go to the support inbox instead of the send-only address.
+      const { data, error } = await resend.emails.send(
+        buildResendEmailPayload(opts, from, getSupportMailbox()),
+        { idempotencyKey },
+      );
       if (error) {
         lastError = new Error(`${error.name}: ${error.message}`);
         shouldRetry = retryableProviderErrors.has(error.name);
@@ -225,6 +450,20 @@ interface LayoutOptions {
   headerSubtitle?: string;
   accent?: string;
   content: string;
+}
+
+function postalAddressFooter(): string {
+  const postal = getEmailPostalAddress();
+  if (!postal) return "";
+  const lines = postal
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, 8)
+    .map((line) => esc(sliceByCodePoints(line, 200)))
+    .join("<br>");
+  if (!lines) return "";
+  return `<p style="margin: 0 0 4px; color: ${BRAND.mint}; font-size: 12px; line-height: 1.6;">${lines}</p>`;
 }
 
 function layout(opts: LayoutOptions): string {
@@ -375,6 +614,7 @@ function layout(opts: LayoutOptions): string {
           <tr>
             <td class="email-footer" bgcolor="${BRAND.navy}" style="background:${BRAND.navy}; padding: 24px 32px; text-align: center;">
               <p style="margin: 0 0 4px; color: ${BRAND.white}; font-size: 14px; font-weight: 600;">SwiftJob</p>
+              ${postalAddressFooter()}
               <p style="margin: 0 0 12px; color: ${BRAND.mint}; font-size: 12px;">Remote opportunities with SwiftJob</p>
               <a href="${getBaseUrl()}" style="color: ${BRAND.mint}; font-size: 12px; text-decoration: underline;">SwiftJob website</a>
             </td>
@@ -412,7 +652,7 @@ export function formatCustomEmailHtml(
       ${paragraphs}
       <p class="email-muted" style="margin:20px 0 0;color:${BRAND.muted};font-size:12.5px;line-height:1.6;">
         You received this message from SwiftJob. If you have any questions, contact us at
-        <a class="email-link" href="mailto:${esc(getSupportEmail())}" style="color:${BRAND.teal};">${esc(getSupportEmail())}</a>.
+        <a class="email-link" href="mailto:${esc(getSupportMailbox())}" style="color:${BRAND.teal};">${esc(getSupportEmail())}</a>.
       </p>
       ${outreachUnsubscribeLine(unsubscribeUrl)}
     `,
@@ -780,7 +1020,7 @@ export function formatReferralInvitationHtml(data: {
 
     <hr style="border: none; border-top: 1px solid ${BRAND.border}; margin: 24px 0;">
     <p class="email-muted" style="font-size:13px;color:${BRAND.muted};margin:0;">
-      This invitation is intended for you. Questions? Reply to this email or contact <a class="email-link" href="mailto:${esc(getSupportEmail())}" style="color: ${BRAND.teal};">${esc(getSupportEmail())}</a>.
+      This invitation is intended for you. Questions? Reply to this email or contact <a class="email-link" href="mailto:${esc(getSupportMailbox())}" style="color: ${BRAND.teal};">${esc(getSupportEmail())}</a>.
     </p>
     ${outreachUnsubscribeLine(data.unsubscribeUrl)}
   `;
@@ -830,7 +1070,7 @@ export const emailService = {
     message: string;
   }): Promise<void> {
     await sendEmail({
-      from: getFromAddress(),
+      stream: "transactional",
       to: getHrEmail(),
       subject: `New contact message: ${data.firstName} (${data.interest})`,
       html: formatContactHtml(data),
@@ -844,7 +1084,7 @@ export const emailService = {
     fullName?: string;
   }): Promise<void> {
     await sendEmail({
-      from: getFromAddress(),
+      stream: "transactional",
       to: data.email,
       subject: `Sign in to your SwiftJob candidate portal`,
       html: formatMagicLinkHtml({
@@ -868,7 +1108,7 @@ export const emailService = {
       `Your application status has been updated to: ${data.status}`;
 
     await sendEmail({
-      from: getFromAddress(),
+      stream: "transactional",
       to: data.email,
       subject: `Application Update: ${data.position} — ${data.status}`,
       html: formatStatusUpdateHtml({ ...data, message }),
@@ -878,7 +1118,7 @@ export const emailService = {
 
   async sendApplicationNotification(data: ApplicationEmailData): Promise<void> {
     await sendEmail({
-      from: getFromAddress(),
+      stream: "transactional",
       to: getHrEmail(),
       subject: `New Application: ${data.position} — ${data.fullName} (${data.applicationId})`,
       html: formatApplicationHtml(data),
@@ -893,7 +1133,7 @@ export const emailService = {
     position: string;
   }): Promise<void> {
     await sendEmail({
-      from: getFromAddress(),
+      stream: "transactional",
       to: getHrEmail(),
       subject: `Technical check completed: ${data.position} — ${data.fullName} (${data.referenceCode})`,
       html: formatTechCheckCompletionHtml(data),
@@ -909,7 +1149,7 @@ export const emailService = {
     referenceCode?: string;
   }): Promise<void> {
     await sendEmail({
-      from: getFromAddress(),
+      stream: "transactional",
       to: data.email,
       subject: `Application Received: ${data.position} at SwiftJob`,
       html: formatConfirmationHtml(data),
@@ -932,7 +1172,7 @@ export const emailService = {
     const position = data.jobTitle ?? "this role";
     const outreach = await prepareOutreach(data.email);
     await sendEmail({
-      from: getFromAddress(),
+      stream: "outreach",
       to: data.email,
       subject: data.subject,
       html: formatReferralInvitationHtml({
@@ -960,7 +1200,7 @@ export const emailService = {
   }): Promise<void> {
     const outreach = await prepareOutreach(data.email);
     await sendEmail({
-      from: getFromAddress(),
+      stream: "outreach",
       to: data.email,
       subject: data.subject,
       html: formatCustomEmailHtml(data.subject, data.body, outreach.unsubscribeUrl),
@@ -978,7 +1218,7 @@ export const emailService = {
     clickedAt: Date;
   }): Promise<void> {
     await sendEmail({
-      from: getFromAddress(),
+      stream: "transactional",
       to: getHrEmail(),
       subject: `Referral clicked: ${data.fullName} (${data.deviceType === "mobile" ? "mobile" : "PC / laptop"})`,
       html: formatReferralClickHtml({

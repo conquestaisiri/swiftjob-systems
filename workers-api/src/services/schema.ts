@@ -27,6 +27,10 @@ const REQUIRED_TABLES = [
   "email_unsubscriptions",
   "email_delivery_events",
   "email_provider_suppressions",
+  "companies",
+  "employers",
+  "billing_orders",
+  "analytics_events",
 ] as const;
 
 const REQUIRED_COLUMNS = [
@@ -35,8 +39,23 @@ const REQUIRED_COLUMNS = [
   ["applications", "campaign_slug"],
   ["applications", "referral_code"],
   ["applications", "role_answers"],
+  ["applications", "meet_link"],
+  ["applications", "interview_instructions"],
+  ["applications", "meeting_key"],
+  ["applications", "background_url"],
+  ["applications", "room_link"],
+  ["applications", "next_step_delay"],
   ["jobs", "referral_reward_cents"],
   ["jobs", "application_questions"],
+  ["jobs", "company_id"],
+  ["jobs", "employer_id"],
+  ["jobs", "region"],
+  ["jobs", "salary_min_cents"],
+  ["jobs", "salary_max_cents"],
+  ["jobs", "salary_currency"],
+  ["jobs", "salary_period"],
+  ["jobs", "expires_at"],
+  ["jobs", "is_featured"],
   ["referrals", "content_overrides"],
   ["footprints", "meta"],
   ["email_delivery_events", "provider_event_id"],
@@ -46,6 +65,10 @@ const REQUIRED_COLUMNS = [
   ["email_provider_suppressions", "email"],
   ["email_provider_suppressions", "reason"],
   ["email_provider_suppressions", "source_event_id"],
+  ["analytics_events", "event_name"],
+  ["analytics_events", "occurred_at"],
+  ["analytics_events", "job_slug"],
+  ["analytics_events", "actor_key"],
 ] as const;
 
 let schemaPromise: Promise<void> | null = null;
@@ -64,13 +87,13 @@ async function verifySchema(): Promise<void> {
      SELECT 'column' AS kind, table_name || '.' || column_name AS name
        FROM information_schema.columns
       WHERE table_schema = 'public'
-        AND ((table_name = 'applications' AND column_name IN ('job_slug', 'submission_key', 'campaign_slug', 'role_answers'))
-        OR (table_name = 'referrals' AND column_name = 'content_overrides')
-          OR (table_name = 'applications' AND column_name = 'referral_code')
-          OR (table_name = 'jobs' AND column_name IN ('referral_reward_cents', 'application_questions'))
+        AND ((table_name = 'applications' AND column_name IN ('job_slug', 'submission_key', 'campaign_slug', 'referral_code', 'role_answers', 'meet_link', 'interview_instructions', 'meeting_key', 'background_url', 'room_link', 'next_step_delay'))
+          OR (table_name = 'jobs' AND column_name IN ('referral_reward_cents', 'application_questions', 'company_id', 'employer_id', 'region', 'salary_min_cents', 'salary_max_cents', 'salary_currency', 'salary_period', 'expires_at', 'is_featured'))
+          OR (table_name = 'referrals' AND column_name = 'content_overrides')
           OR (table_name = 'footprints' AND column_name = 'meta')
           OR (table_name = 'email_delivery_events' AND column_name IN ('provider_event_id', 'email_id', 'event_type', 'occurred_at'))
-          OR (table_name = 'email_provider_suppressions' AND column_name IN ('email', 'reason', 'source_event_id')))`,
+          OR (table_name = 'email_provider_suppressions' AND column_name IN ('email', 'reason', 'source_event_id'))
+          OR (table_name = 'analytics_events' AND column_name IN ('event_name', 'occurred_at', 'job_slug', 'actor_key')))`,
     [Array.from(REQUIRED_TABLES)],
   );
   const foundTables = new Set(

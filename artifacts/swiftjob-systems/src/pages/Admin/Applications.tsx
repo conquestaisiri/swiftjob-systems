@@ -291,6 +291,10 @@ export function Applications({ token }: ApplicationsProps) {
         },
       );
 
+      if (res.status === 401) {
+        handleAdminUnauthorized();
+        return false;
+      }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.error || "Failed to update status");
@@ -337,8 +341,10 @@ export function Applications({ token }: ApplicationsProps) {
             }
           : prev,
       );
+      return true;
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to update status");
+      return false;
     } finally {
       setUpdatingStatus(null);
     }
@@ -361,6 +367,10 @@ export function Applications({ token }: ApplicationsProps) {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        handleAdminUnauthorized();
+        return;
+      }
       if (!res.ok) throw new Error("Failed to delete application");
       setApplications((prev) => prev.filter((a) => a.id !== app.id));
       if (selectedApp?.id === app.id) setSelectedApp(null);
@@ -868,9 +878,10 @@ export function Applications({ token }: ApplicationsProps) {
         <ShortlistModal
           application={shortlistApp}
           onClose={() => setShortlistApp(null)}
-          onConfirm={(opts) => {
-            handleStatusChange(shortlistApp.id, "Shortlisted", opts);
-            setShortlistApp(null);
+          onConfirm={async (opts) => {
+            if (await handleStatusChange(shortlistApp.id, "Shortlisted", opts)) {
+              setShortlistApp(null);
+            }
           }}
         />
       )}
@@ -944,6 +955,10 @@ function ApplicationModal({
           headers: { Authorization: `Bearer ${token}` },
         },
       );
+      if (res.status === 401) {
+        handleAdminUnauthorized();
+        return;
+      }
       if (!res.ok) throw new Error("Failed to download");
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
@@ -1349,7 +1364,7 @@ function ShortlistModal({
   onConfirm: (opts: {
     nextStepDelay: number | null;
     notifyCandidate: boolean;
-  }) => void;
+  }) => Promise<void>;
 }) {
   const isEdit = application.status === "Shortlisted";
   const [nextStepDelay, setNextStepDelay] = useState(
@@ -1359,8 +1374,13 @@ function ShortlistModal({
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  const handleClose = () => {
+    if (!submitting) onClose();
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError("");
 
     let delay: number | null = null;
@@ -1374,14 +1394,18 @@ function ShortlistModal({
     }
 
     setSubmitting(true);
-    onConfirm({
-      nextStepDelay: delay,
-      notifyCandidate,
-    });
+    try {
+      await onConfirm({
+        nextStepDelay: delay,
+        notifyCandidate,
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div className="modal-overlay" onClick={handleClose}>
       <div
         className="modal-content shortlist-modal"
         onClick={(e) => e.stopPropagation()}
@@ -1395,7 +1419,12 @@ function ShortlistModal({
             </h2>
             <span className="modal-position">{application.position}</span>
           </div>
-          <button onClick={onClose} className="modal-close" aria-label="Close">
+          <button
+            onClick={handleClose}
+            className="modal-close"
+            aria-label="Close"
+            disabled={submitting}
+          >
             <X size={20} />
           </button>
         </div>
@@ -1470,7 +1499,8 @@ function ShortlistModal({
             <div className="modal-status-row">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
+                disabled={submitting}
                 className="button button-sm button-outline"
               >
                 Cancel

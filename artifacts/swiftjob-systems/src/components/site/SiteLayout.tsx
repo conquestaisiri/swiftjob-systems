@@ -1,34 +1,38 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, Link } from "wouter";
 import { ArrowUp, ArrowUpRight, ChevronRight, Menu, UserRound, X } from "lucide-react";
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { LocaleSwitcher } from "@/components/site/LocaleSwitcher";
 
 const NAV_ITEMS = [
-  ["About", "/#about"],
-  ["What we do", "/#work"],
+  ["Jobs", "/careers"],
+  ["Categories", "/#work"],
   ["How it works", "/#process"],
-  ["Careers", "/careers"],
-  ["Contact", "/#contact"],
+  ["For employers", "/for-employers"],
 ] as const;
 
 interface SiteLayoutProps {
   children: React.ReactNode;
   title?: string;
   description?: string;
+  // When true, force `noindex, nofollow` regardless of path (e.g. the
+  // catch-all 404). Wins over the private-route path check below.
+  noindex?: boolean;
 }
 
-export function SiteLayout({ children, title, description }: SiteLayoutProps) {
+export function SiteLayout({ children, title, description, noindex }: SiteLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showTop, setShowTop] = useState(false);
   const [candidateSignedIn, setCandidateSignedIn] = useState(false);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [location] = useLocation();
 
   useEffect(() => {
     const resolvedTitle =
-      title ?? "SwiftJob | Remote jobs with a global BPO team";
+      title ?? "SwiftJob - Find remote jobs | Apply free";
     const desc =
       description ??
-      "SwiftJob is a remote-first staffing and BPO partner. We find, vet, and manage remote professionals in support, admin, tech, and back-office roles. Browse open positions or tell us what you need.";
+      "Find remote jobs in support, admin, tech and more. Free for candidates: SwiftJob never asks candidates for money at any stage. Browse open roles and track your application in one place.";
     document.title = resolvedTitle;
     let meta = document.querySelector('meta[name="description"]');
     if (!meta) {
@@ -63,9 +67,11 @@ export function SiteLayout({ children, title, description }: SiteLayoutProps) {
       robots.setAttribute("name", "robots");
       document.head.appendChild(robots);
     }
-    const privateRoute = /^\/(admin|candidate|login|assessment|r(?:\/|$))/.test(window.location.pathname);
-    robots.setAttribute("content", privateRoute ? "noindex, nofollow" : "index, follow");
-  }, [location]);
+    const privateRoute = /^\/(admin|candidate|login|assessment|referral|r(?:\/|$)|careers\/apply(?:\/|$))/.test(window.location.pathname);
+    // Keep in sync with public/_worker.js's robots regex on the next edit;
+    // the `noindex` prop overrides the path check for this mount.
+    robots.setAttribute("content", noindex || privateRoute ? "noindex, nofollow" : "index, follow");
+  }, [location, noindex]);
 
   useEffect(() => {
     const onScroll = () => setShowTop(window.scrollY > 480);
@@ -103,15 +109,36 @@ export function SiteLayout({ children, title, description }: SiteLayoutProps) {
     };
   }, [location]);
 
+  useEffect(() => {
+    if (!mobileOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+        mobileMenuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
+  const isNavActive = (href: string) =>
+    location === href || (href === "/careers" && location.startsWith("/careers"));
+
   return (
     <div className="site-shell">
+      <a className="sj-skip-link" href="#main-content">
+        Skip to main content
+      </a>
       <header className="nav-wrap">
         <nav className="container nav-bar" aria-label="Main navigation">
           <Link href="/" className="brand" data-testid="button-brand">
             <img
               src="/swiftjob-mark.png?v=supplied-20260912"
-              alt="SwiftJob"
+              alt=""
               className="brand-logo"
+              aria-hidden="true"
             />
             <span className="site-brand-name">SwiftJob</span>
           </Link>
@@ -121,12 +148,8 @@ export function SiteLayout({ children, title, description }: SiteLayoutProps) {
               <a
                 key={href}
                 href={href}
-                className={
-                  location === href ||
-                  (href === "/careers" && location.startsWith("/careers"))
-                    ? "nav-active"
-                    : ""
-                }
+                className={isNavActive(href) ? "nav-active" : ""}
+                aria-current={isNavActive(href) ? "page" : undefined}
                 onClick={() => setMobileOpen(false)}
               >
                 {label}
@@ -135,70 +158,82 @@ export function SiteLayout({ children, title, description }: SiteLayoutProps) {
           </div>
 
           <div className="nav-actions">
+            <LocaleSwitcher />
             <a
               className="nav-login"
               href={candidateSignedIn ? "/candidate/applications" : "/login"}
               data-testid="link-professionals"
-              aria-label={candidateSignedIn ? "Open candidate portal" : "Candidate access"}
+              aria-label={candidateSignedIn ? "Open candidate portal" : "Sign in"}
             >
-              {candidateSignedIn ? <span className="candidate-nav-avatar"><UserRound size={15} /></span> : null}
-              {candidateSignedIn ? "My account" : "Candidate access"}
-              <ArrowUpRight size={14} />
+              {candidateSignedIn ? <span className="candidate-nav-avatar" aria-hidden="true"><UserRound size={15} aria-hidden="true" /></span> : null}
+              {candidateSignedIn ? "My account" : "Sign in"}
+              <ArrowUpRight size={14} aria-hidden="true" />
             </a>
             <a
               className="button button-dark button-small"
-              href="/#contact"
-              data-testid="link-start-conversation"
+              href="/careers"
+              data-testid="link-browse-jobs"
             >
-              Start a conversation <ArrowUpRight size={15} />
+              Browse jobs <ArrowUpRight size={15} aria-hidden="true" />
             </a>
           </div>
 
           <button
+            ref={mobileMenuButtonRef}
+            type="button"
             className="mobile-menu"
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label={mobileOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={mobileOpen}
+            aria-controls="site-mobile-nav"
           >
-            {mobileOpen ? <X /> : <Menu />}
+            {mobileOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
           </button>
         </nav>
 
         {mobileOpen && (
-          <div className="mobile-nav container">
+          <nav id="site-mobile-nav" className="mobile-nav container" aria-label="Mobile navigation">
+            <LocaleSwitcher />
             {NAV_ITEMS.map(([label, href]) => (
-              <a key={href} href={href} onClick={() => setMobileOpen(false)}>
+              <a
+                key={href}
+                href={href}
+                aria-current={isNavActive(href) ? "page" : undefined}
+                onClick={() => setMobileOpen(false)}
+              >
                 {label}
-                <ChevronRight size={17} />
+                <ChevronRight size={17} aria-hidden="true" />
               </a>
             ))}
             <a
               href={candidateSignedIn ? "/candidate/applications" : "/login"}
               onClick={() => setMobileOpen(false)}
             >
-              {candidateSignedIn ? "My account" : "Candidate access"} <ChevronRight size={17} />
+              {candidateSignedIn ? "My account" : "Sign in"} <ChevronRight size={17} aria-hidden="true" />
             </a>
             <a
-              href="/#contact"
+              href="/careers"
               className="button button-blue"
               onClick={() => setMobileOpen(false)}
             >
-              Start a conversation <ArrowUpRight size={16} />
+              Browse jobs <ArrowUpRight size={16} aria-hidden="true" />
             </a>
-          </div>
+          </nav>
         )}
       </header>
 
-      <main style={{ paddingTop: "64px" }}>{children}</main>
+      <main id="main-content" tabIndex={-1} style={{ paddingTop: "64px" }}>{children}</main>
 
       <SiteFooter candidateSignedIn={candidateSignedIn} />
 
       {showTop && (
         <button
+          type="button"
           className="back-top"
           onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
           aria-label="Back to top"
         >
-          <ArrowUp size={18} />
+          <ArrowUp size={18} aria-hidden="true" />
         </button>
       )}
     </div>

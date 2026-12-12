@@ -38,6 +38,59 @@ interface SendResponse {
   results: SendResult[];
 }
 
+type MailLocale = "en-US" | "en-GB" | "en-CA" | "en-IE" | "fr-CA";
+
+const MAIL_LOCALE_OPTIONS: Array<{ value: MailLocale; label: string }> = [
+  { value: "en-US", label: "English (US)" },
+  { value: "en-GB", label: "English (UK)" },
+  { value: "en-CA", label: "English (Canada)" },
+  { value: "en-IE", label: "English (Ireland)" },
+  { value: "fr-CA", label: "French (Canada)" },
+];
+
+const MAIL_LOCALE_STORAGE_KEY = "admin-mail-locale";
+
+function isMailLocale(value: string | null): value is MailLocale {
+  return MAIL_LOCALE_OPTIONS.some((option) => option.value === value);
+}
+
+function readStoredMailLocale(): MailLocale {
+  try {
+    const stored = localStorage.getItem(MAIL_LOCALE_STORAGE_KEY);
+    if (isMailLocale(stored)) return stored;
+  } catch {
+    // Storage unavailable (private mode): fall through to the default.
+  }
+  return "en-US";
+}
+
+/**
+ * Display-only prefill for the test-send field: reads the email claim the
+ * server put in the admin JWT at login. No stats/profile endpoint returns
+ * the admin email, and login discards user.email, so this is the only
+ * existing source. Never used for authorization — the API verifies the
+ * token signature (adminAuth) on every send, and the filled address stays
+ * editable in the recipients box for review before sending.
+ */
+function getEmailClaimFromToken(token: string): string {
+  try {
+    const payloadPart = token.split(".")[1];
+    if (!payloadPart) return "";
+    const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    const claim: unknown = JSON.parse(atob(padded));
+    const email =
+      claim && typeof claim === "object" && "email" in claim
+        ? (claim as { email: unknown }).email
+        : undefined;
+    return typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      ? email
+      : "";
+  } catch {
+    return "";
+  }
+}
+
 interface EmailDeliverySummary {
   generatedAt: string;
   periodDays: number;
@@ -54,6 +107,12 @@ export function MailAdmin({ token }: { token: string }) {
   const [jobsLoading, setJobsLoading] = useState(false);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
+  // The mail-send schema (workers-api mailSendSchema, zod without .strict())
+  // has no locale field, so an unknown "locale" key is stripped server-side.
+  // The selection is therefore saved on this device only and deliberately
+  // NOT added to the send payload, so sends cannot be rejected or misread.
+  const [locale, setLocale] = useState<MailLocale>(readStoredMailLocale);
+  const [testEmail, setTestEmail] = useState(() => getEmailClaimFromToken(token));
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<SendResponse | null>(null);
@@ -129,6 +188,29 @@ export function MailAdmin({ token }: { token: string }) {
     };
   }, [token]);
 
+  const handleLocaleChange = (value: string) => {
+    if (!isMailLocale(value)) return;
+    setLocale(value);
+    try {
+      localStorage.setItem(MAIL_LOCALE_STORAGE_KEY, value);
+    } catch {
+      // Storage unavailable: keep the in-memory selection for this visit.
+    }
+  };
+
+  // Fills (never sends) the recipient list with the admin's own address so
+  // the existing send path and pre-send checklist can be reviewed first.
+  const fillTestRecipient = () => {
+    const parsed = parseMailRecipients(testEmail);
+    if (parsed.invalidLines.length > 0 || parsed.recipients.length !== 1) {
+      setError("Enter your own valid email address for a test send.");
+      return;
+    }
+    setError("");
+    setResult(null);
+    setRecipientsText(parsed.recipients[0].email);
+  };
+
   const handleSend = async () => {
     setError("");
     setResult(null);
@@ -202,6 +284,51 @@ export function MailAdmin({ token }: { token: string }) {
     result.sent === 0 &&
     result.failed.length > 0 &&
     result.failed.every((item) => item.error === "Already sent");
+
+  // Display-only summary of the checks handleSend already enforces, shown
+  // earlier so problems are visible before the admin presses Send. This
+  // does not change any validation or the send button's disabled state.
+  const checklist: Array<{ ok: boolean; label: string }> = [
+    {
+      ok:
+        recipients.length > 0 &&
+        recipients.length <= 100 &&
+        recipientParse.invalidLines.length === 0,
+      label: `${recipients.length} of 100 recipients${
+        recipientParse.invalidLines.length > 0
+          ? ` — ${recipientParse.invalidLines.length} invalid line${recipientParse.invalidLines.length === 1 ? "" : "s"} to fix`
+          : ""
+      }`,
+    },
+    ...(mode === "referral"
+      ? [
+          {
+            ok: Boolean(jobSlug),
+            label: jobSlug ? "Open role selected" : "Choose an open role",
+          },
+        ]
+      : [
+          {
+            ok: Boolean(subject.trim()),
+            label: subject.trim() ? "Subject present" : "Subject missing",
+          },
+          {
+            ok: Boolean(body.trim()),
+            label: body.trim()
+              ? "Message body present"
+              : "Message body missing",
+          },
+        ]),
+    {
+      ok: true,
+      label:
+        "Outreach unsubscribe attached automatically (List-Unsubscribe)",
+    },
+    {
+      ok: true,
+      label: `Language ${locale} — saved on this device only for now`,
+    },
+  ];
 
   return (
     <>
@@ -324,6 +451,40 @@ export function MailAdmin({ token }: { token: string }) {
 
           <div className="admin-panel">
             <h3 className="admin-panel-title">Message</h3>
+            <p className="admin-panel-hint" role="status">
+              <span className="recipient-chip">Outreach stream</span>{" "}
+              Every message from this composer — referral invites and custom
+              messages alike — is sent on the outreach stream from{" "}
+              <code>EMAIL_FROM_OUTREACH</code> (falling back to{" "}
+              <code>EMAIL_FROM</code> when unset), with a List-Unsubscribe
+              header and unsubscribe link attached automatically. There is
+              no transactional option here: sign-in links, application
+              confirmations and status updates use the separate
+              transactional stream so campaign reputation cannot affect
+              them.
+            </p>
+            <div className="mb-3">
+              <label className="admin-field-label" htmlFor="mail-locale">
+                Message language
+              </label>
+              <select
+                id="mail-locale"
+                value={locale}
+                onChange={(e) => handleLocaleChange(e.target.value)}
+                className="filter-input admin-input"
+              >
+                {MAIL_LOCALE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label} ({option.value})
+                  </option>
+                ))}
+              </select>
+              <p className="admin-panel-hint">
+                Template localization coming with backend support — this
+                choice is saved on this device only and is not sent with
+                the message yet.
+              </p>
+            </div>
             <div className="mail-mode-toggle">
               <button
                 className={`mail-mode-btn${mode === "referral" ? " active" : ""}`}
@@ -410,8 +571,90 @@ export function MailAdmin({ token }: { token: string }) {
                     className="filter-input admin-input"
                   />
                 </div>
+                <div className="mb-3">
+                  <label className="admin-field-label" htmlFor="mail-test-email">
+                    Test send
+                  </label>
+                  <p className="admin-panel-hint">
+                    “Send test to me” replaces the recipient list with your
+                    own address only — nothing is sent until you review the
+                    message and press Send below. In referral mode a test
+                    would create a referral record, so test sends use a
+                    custom message.
+                  </p>
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: 8,
+                      alignItems: "flex-start",
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <input
+                      id="mail-test-email"
+                      type="email"
+                      value={testEmail}
+                      onChange={(e) => setTestEmail(e.target.value)}
+                      placeholder="Your own email address"
+                      aria-label="Your email address for a test send"
+                      className="filter-input admin-input"
+                      style={{ flex: "1 1 220px", minWidth: 0 }}
+                    />
+                    <button
+                      type="button"
+                      className="button button-outline button-sm"
+                      onClick={fillTestRecipient}
+                      disabled={sending || !testEmail.trim()}
+                    >
+                      <Mail size={15} /> Send test to me
+                    </button>
+                  </div>
+                </div>
               </>
             )}
+
+            <div aria-label="Pre-send checklist" style={{ marginTop: 8 }}>
+              <p className="admin-panel-hint" style={{ marginBottom: 6 }}>
+                Before you send
+              </p>
+              <ul
+                style={{
+                  listStyle: "none",
+                  margin: 0,
+                  padding: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 4,
+                }}
+              >
+                {checklist.map((item) => (
+                  <li
+                    key={item.label}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      fontSize: 13,
+                    }}
+                  >
+                    <span
+                      style={{
+                        color: item.ok ? "#49634B" : "#9f2d27",
+                        display: "inline-flex",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {item.ok ? (
+                        <CheckCircle2 size={14} />
+                      ) : (
+                        <AlertCircle size={14} />
+                      )}
+                    </span>
+                    <span>{item.label}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
 
             <div className="mail-send-row">
               <button
@@ -518,6 +761,40 @@ export function MailAdmin({ token }: { token: string }) {
   );
 }
 
+const PICKER_PAGE_SIZE = 100;
+
+// Contacts "Load more" must key off the server page count, not the
+// email-filtered item count: `pagination.total` counts every contact and
+// the picker drops rows without an email, so comparing filtered length to
+// total never terminates when some contacts lack an email. Fallbacks (only
+// if the server omits its totals) compare raw rows received — before the
+// email filter — against total, then against a full page.
+function pickerHasMore(
+  source: "contacts" | "referrals",
+  data: unknown,
+  currentPage: number,
+  receivedOnPage: number,
+  receivedSoFar: number,
+): boolean {
+  if (source !== "contacts") return false;
+  const record = (data ?? {}) as {
+    pagination?: { total?: unknown; totalPages?: unknown };
+    total?: unknown;
+    totalPages?: unknown;
+  };
+  const totalPages = record.pagination?.totalPages ?? record.totalPages;
+  if (totalPages != null) {
+    const parsed = Number(totalPages);
+    if (Number.isFinite(parsed)) return currentPage < parsed;
+  }
+  const total = record.pagination?.total ?? record.total;
+  if (total != null) {
+    const parsed = Number(total);
+    if (Number.isFinite(parsed)) return receivedSoFar < parsed;
+  }
+  return receivedOnPage >= PICKER_PAGE_SIZE;
+}
+
 function PickerModal({
   token,
   source,
@@ -533,6 +810,7 @@ function PickerModal({
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [page, setPage] = useState(1);
+  const [receivedCount, setReceivedCount] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -542,19 +820,27 @@ function PickerModal({
     let cancelled = false;
     setLoading(true);
     setError("");
-    fetch(`${API_BASE}/api/admin/${source}?page=1&limit=100`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    // The referrals endpoint has no pagination: it returns the full list
+    // with no pagination total, so page/limit only apply to contacts and
+    // "Load more" only ever applies there.
+    fetch(
+      `${API_BASE}/api/admin/${source}${source === "contacts" ? `?page=1&limit=${PICKER_PAGE_SIZE}` : ""}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      },
+    )
       .then((res) => {
         if (isUnauthorized(res)) {
           handleAdminUnauthorized();
           return null;
         }
+        if (!res.ok) throw new Error("Failed to load list");
         return res.json();
       })
       .then((data) => {
         if (cancelled || !data) return;
         const rows = source === "contacts" ? data.contacts : data.referrals;
+        const received = Array.isArray(rows) ? rows.length : 0;
         const mapped: PickItem[] = (Array.isArray(rows) ? rows : [])
           .filter((r) => r.email)
           .map((r) => ({
@@ -564,9 +850,8 @@ function PickerModal({
           }));
         setItems(mapped);
         setPage(1);
-        setHasMore(
-          mapped.length < Number(data.pagination?.total ?? mapped.length),
-        );
+        setReceivedCount(received);
+        setHasMore(pickerHasMore(source, data, 1, received, received));
       })
       .catch(() => {
         if (!cancelled) setError("Failed to load list");
@@ -580,19 +865,23 @@ function PickerModal({
   }, [token, source]);
 
   const loadMore = async () => {
+    // Referrals are unpaginated (pickerHasMore gates them off), so this only runs for contacts.
+    if (source !== "contacts") return;
     setLoadingMore(true);
     setError("");
     try {
       const res = await fetch(
-        `${API_BASE}/api/admin/${source}?page=${page + 1}&limit=100`,
+        `${API_BASE}/api/admin/${source}?page=${page + 1}&limit=${PICKER_PAGE_SIZE}`,
         { headers: { Authorization: `Bearer ${token}` } },
       );
       if (isUnauthorized(res)) {
         handleAdminUnauthorized();
         return;
       }
+      if (!res.ok) throw new Error("Failed to load more");
       const data = await res.json();
-      const rows = source === "contacts" ? data.contacts : data.referrals;
+      const rows = data.contacts;
+      const received = Array.isArray(rows) ? rows.length : 0;
       const mapped: PickItem[] = (Array.isArray(rows) ? rows : [])
         .filter((r) => r.email)
         .map((r) => ({
@@ -604,9 +893,13 @@ function PickerModal({
         ...items,
         ...mapped.filter((m) => !items.some((i) => i.id === m.id)),
       ];
+      const nextReceived = receivedCount + received;
       setItems(next);
       setPage((p) => p + 1);
-      setHasMore(next.length < Number(data.pagination?.total ?? next.length));
+      setReceivedCount(nextReceived);
+      setHasMore(
+        pickerHasMore(source, data, page + 1, received, nextReceived),
+      );
     } catch {
       setError("Failed to load more");
     } finally {

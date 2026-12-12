@@ -4,7 +4,7 @@ import {
   contactRepository,
   footprintRepository,
 } from "../repositories";
-import { emailService, getSupportEmail } from "./email";
+import { emailService, getSupportMailbox } from "./email";
 import { getPublicSiteUrl } from "./siteUrl";
 import type { CreateReferralInput, Referral } from "../schema";
 
@@ -25,9 +25,9 @@ const DEFAULT_REFERRAL_CONTENT: Record<string, string> = {
   getStartedTitle: "Your next step",
   getStartedBody: `When you're ready, use the button on this page to continue. It works on any device, though a laptop or desktop is the most comfortable way to read through everything.`,
   companyTitle: "About SwiftJob",
-  companyBody: `SwiftJob is a remote-first staffing and BPO partner helping businesses build and run remote teams. We connect people to real work they can do from a laptop anywhere, and pay them fairly. You're not a number here; you'll have a real point of contact throughout.`,
+  companyBody: `SwiftJob is a remote-first hiring platform helping businesses fill remote roles. We connect people to real work they can do from a laptop, and pay them fairly. You're not a number here; you'll have a real point of contact throughout.`,
   ctaLabel: "Continue to your next step",
-  workTypeLabel: "100% remote · work from anywhere",
+  workTypeLabel: "100% remote",
   sidebarLaptopNote: "Fully remote · clear weekly hours",
   supportTitle: "Need help?",
   supportBody: `If anything here isn't responding or you have any questions at all, reach out to HR at {hrEmail} and they will respond ASAP.`,
@@ -75,12 +75,16 @@ const OLD_TO_NEW_CONTENT: Record<string, { old: string[]; next: string }> = {
   },
   companyBody: {
     old: [
+      `SwiftJob is a remote-first staffing and BPO partner helping businesses build and run remote teams. We connect people to real work they can do from a laptop anywhere, and pay them fairly. You're not a number here; you'll have a real point of contact throughout.`,
       `SwiftJob helps businesses build and run remote teams. We connect people to work they can actually do and pay them fairly. You're not a number here; you'll have a real point of contact throughout.`,
     ],
     next: DEFAULT_REFERRAL_CONTENT.companyBody,
   },
   workTypeLabel: {
-    old: ["Any location · remote or in-person"],
+    old: [
+      "Any location · remote or in-person",
+      "100% remote · work from anywhere",
+    ],
     next: DEFAULT_REFERRAL_CONTENT.workTypeLabel,
   },
   howWorksBody: {
@@ -135,6 +139,20 @@ const OLD_TO_NEW_CONTENT: Record<string, { old: string[]; next: string }> = {
     next: DEFAULT_REFERRAL_CONTENT.securityNote,
   },
 };
+
+// Per-referral overrides holding a known legacy default are upgraded to the
+// current default on read, by exact match only - admin-authored values stay.
+function upgradeLegacyContentValues(
+  entries: Record<string, string>,
+): Record<string, string> {
+  const upgraded: Record<string, string> = {};
+  for (const [key, value] of Object.entries(entries)) {
+    const mapping = OLD_TO_NEW_CONTENT[key];
+    upgraded[key] =
+      mapping && mapping.old.includes(value) ? mapping.next : value;
+  }
+  return upgraded;
+}
 
 export function publicReferralUrl(code: string): string {
   return `${getPublicSiteUrl()}/referral/${code}`;
@@ -316,9 +334,10 @@ export const referralService = {
     opts: { status?: string; search?: string; footprint?: string } = {},
   ) {
     if (opts.footprint) {
-      const referrals = await referralRepository.listWithFootprint(
-        opts.footprint,
-      );
+      const referrals = await referralRepository.listWithFootprint(opts.footprint, {
+        status: opts.status,
+        search: opts.search,
+      });
       return { referrals, total: referrals.length };
     }
     const referrals = await referralRepository.list(opts);
@@ -419,8 +438,12 @@ export const referralService = {
       referralRepository.getContent(),
       referralRepository.getContentOverrides(referral.id),
     ]);
+    // Empty/whitespace overrides are unset and fall through to the global
+    // value (mirrors the roomLink precedence below); "" only reaches
+    // parseInt when both are unset, yielding NaN -> the default 12 below.
     const delayRaw = parseInt(
-      overrides.nextStepDelay ?? global.nextStepDelay ?? "",
+      (overrides.nextStepDelay ?? "").trim() ||
+        (global.nextStepDelay ?? "").trim(),
       10,
     );
     // Precedence: the referral's own private link first, then its meeting URL,
@@ -475,8 +498,10 @@ export const referralService = {
   },
 
   async getContentForReferral(referral: Referral) {
-    const global = await referralRepository.getContent();
-    const overrides = await referralRepository.getContentOverrides(referral.id);
+    const global = await this.getContent();
+    const overrides = upgradeLegacyContentValues(
+      await referralRepository.getContentOverrides(referral.id),
+    );
     return { ...global, ...overrides };
   },
 
@@ -568,7 +593,7 @@ export const referralService = {
           referredBy: referral.referredBy ?? "a member of our team",
           code: referral.referralCode,
           link: `${referral.meetingUrl}?ref=${referral.referralCode}`,
-          hrEmail: getSupportEmail(),
+          hrEmail: getSupportMailbox(),
         };
         await emailService.sendReferralInvitation({
           email: referral.email,
@@ -703,7 +728,7 @@ export const referralService = {
         referredBy: referral.referredBy ?? "a member of our team",
         code: referral.referralCode,
         link: `${referral.meetingUrl}?ref=${referral.referralCode}`,
-        hrEmail: getSupportEmail(),
+        hrEmail: getSupportMailbox(),
       };
       await emailService.sendReferralInvitation({
         email: referral.email as string,

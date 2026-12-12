@@ -1,5 +1,5 @@
 import { Link, Redirect } from "wouter";
-import { useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   Briefcase,
@@ -7,11 +7,14 @@ import {
   ContactRound,
   LayoutDashboard,
   Link2,
+  Loader2,
   LogOut,
   Megaphone,
+  Menu,
   Send,
   Settings,
   WalletCards,
+  X,
 } from "lucide-react";
 import { clearAdminToken, getAdminToken } from "@/lib/adminApi";
 
@@ -121,10 +124,54 @@ interface AdminLayoutProps {
 export function AdminLayout({ view, children }: AdminLayoutProps) {
   const [token, setToken] = useState<string | null>(() => getAdminToken());
   const [loggedOut, setLoggedOut] = useState(false);
+  // The <=720px rules in index.css predate the later "new admin shell"
+  // block, so the fixed 238px sidebar + flex row win the cascade on
+  // small screens and squeeze .admin-main. Track the breakpoint in JS
+  // and restore the intended stacked layout with sparing inline styles
+  // below; nav starts closed on narrow screens, open on desktop.
+  const [isNarrow, setIsNarrow] = useState<boolean>(() =>
+    typeof window === "undefined"
+      ? false
+      : window.matchMedia("(max-width: 720px)").matches,
+  );
+  const [navOpen, setNavOpen] = useState<boolean>(() =>
+    typeof window === "undefined"
+      ? true
+      : !window.matchMedia("(max-width: 720px)").matches,
+  );
+  const navToggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setToken(getAdminToken());
   }, []);
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 720px)");
+    const onChange = (event: MediaQueryListEvent) => {
+      setIsNarrow(event.matches);
+      setNavOpen(!event.matches);
+    };
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!navOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        // Never collapse the nav (or steal focus) while a modal is open.
+        if (document.querySelector('.modal-content, [aria-modal="true"]')) {
+          return;
+        }
+        setNavOpen(false);
+        navToggleRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navOpen]);
 
   if (!token) {
     return <Redirect to="/admin/login" />;
@@ -141,24 +188,61 @@ export function AdminLayout({ view, children }: AdminLayoutProps) {
 
   return (
     <div className="admin-shell">
+      <a className="sj-skip-link" href="#admin-content">Skip to main content</a>
       <header className="admin-topbar">
         <Link href="/admin" className="admin-brand">
-          <img src="/swiftjob-mark-light.png?v=supplied-20260912" alt="SwiftJob" />
+          <img src="/swiftjob-mark-light.png?v=supplied-20260912" alt="" aria-hidden="true" />
           <span>SwiftJob</span>
           <span className="admin-brand-area">admin</span>
         </Link>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="admin-logout-btn"
-        >
-          <LogOut size={15} />
-          Logout
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <button
+            ref={navToggleRef}
+            type="button"
+            onClick={() => setNavOpen((open) => !open)}
+            className="admin-logout-btn"
+            aria-expanded={navOpen}
+            aria-controls="admin-sidebar"
+            aria-label={
+              navOpen ? "Hide admin navigation" : "Show admin navigation"
+            }
+          >
+            {navOpen ? <X size={15} aria-hidden="true" /> : <Menu size={15} aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="admin-logout-btn"
+          >
+            <LogOut size={15} aria-hidden="true" />
+            Logout
+          </button>
+        </div>
       </header>
 
-      <div className="admin-body">
-        <nav className="admin-sidebar" aria-label="Admin navigation">
+      <div
+        className="admin-body"
+        style={isNarrow ? { display: "block", width: "100%" } : undefined}
+      >
+        <nav
+          id="admin-sidebar"
+          className="admin-sidebar"
+          aria-label="Admin navigation"
+          style={
+            !navOpen
+              ? { display: "none" }
+              : isNarrow
+                ? {
+                    width: "100%",
+                    padding: "10px 12px 4px",
+                    position: "static",
+                    display: "flex",
+                    gap: 14,
+                    overflowX: "auto",
+                  }
+                : undefined
+          }
+        >
           {NAV_GROUPS.map((group) => (
             <div key={group.label} className="admin-nav-group">
               <div className="admin-nav-group-label">{group.label}</div>
@@ -167,8 +251,9 @@ export function AdminLayout({ view, children }: AdminLayoutProps) {
                   key={item.view}
                   href={item.href}
                   className={`admin-nav-link${view === item.view ? " active" : ""}`}
+                  aria-current={view === item.view ? "page" : undefined}
                 >
-                  <item.icon size={16} />
+                  <item.icon size={16} aria-hidden="true" />
                   {item.label}
                 </Link>
               ))}
@@ -176,8 +261,31 @@ export function AdminLayout({ view, children }: AdminLayoutProps) {
           ))}
         </nav>
 
-        <main className="admin-main">
-          {typeof children === "function" ? children(token) : children}
+        <main
+          id="admin-content"
+          tabIndex={-1}
+          className="admin-main"
+          style={
+            isNarrow
+              ? {
+                  width: "100%",
+                  padding: "18px 14px 60px",
+                  overflowX: "auto",
+                  boxSizing: "border-box",
+                }
+              : undefined
+          }
+        >
+          <Suspense
+            fallback={
+              <div className="admin-loading" role="status" aria-label="Loading page">
+                <Loader2 size={32} className="animate-spin" aria-hidden="true" />
+                <p>Loading page</p>
+              </div>
+            }
+          >
+            {typeof children === "function" ? children(token) : children}
+          </Suspense>
         </main>
       </div>
     </div>

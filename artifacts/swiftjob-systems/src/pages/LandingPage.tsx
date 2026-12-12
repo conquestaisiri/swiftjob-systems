@@ -1,5 +1,5 @@
-﻿import { FormEvent, useEffect, useState } from "react";
-import { Link } from "wouter";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation } from "wouter";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -8,55 +8,97 @@ import {
   Globe2,
   Menu,
   PackageCheck,
+  Phone,
+  Search,
   ShieldCheck,
   UsersRound,
   X,
 } from "lucide-react";
+import { PUBLIC_CONTACT_PHONE, PUBLIC_CONTACT_PHONE_HREF } from "@/lib/contact";
 import { fetchJobs } from "@/lib/jobsApi";
 import { ClientMarquee } from "@/components/site/ClientMarquee";
+// Ads intentionally not rendered on the landing funnel (see ADS_POLICY.md).
+// PerchAdSlot component kept for future guide pages.
 import { SiteFooter } from "@/components/site/SiteFooter";
+import { LocaleSwitcher } from "@/components/site/LocaleSwitcher";
+import { trackClientEvent } from "@/lib/tracking";
 
+// Local copies of CategoryLanding's MIN_ROLES_PER_CATEGORY (3) and
+// slugifyDepartment, kept in sync with that file. Duplicated (rather
+// than imported) so Landing does not statically pull the lazily-loaded
+// CategoryLanding chunk into the entry bundle.
+const MIN_ROLES_PER_CATEGORY = 3;
+function slugifyDepartment(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+// departmentSlug values are the closest existing departments in
+// src/data/jobs.ts, slugified with CategoryLanding's slugifyDepartment
+// (never invented). A card links to that category page only when the
+// fetched jobs give it >= MIN_ROLES_PER_CATEGORY roles (the same
+// threshold CategoryLanding enforces); otherwise it falls back to
+// /careers so a card never lands on the below-threshold empty state.
 const categories = [
   {
     title: "Customer Experience",
-    copy: "Support agents, chat and email specialists, and success teams that keep your customers looked after across time zones.",
+    copy: "Support agent, chat and email specialist, and customer success roles — help customers across time zones, from home.",
     image: "/wfh-call.jpg",
     meta: "Support · Chat · Email · Voice",
+    departmentSlug: "customer-support",
+    cta: "Browse customer support roles",
   },
   {
     title: "Admin & Virtual Assistance",
-    copy: "Virtual assistants, coordinators, and data specialists who keep schedules, inboxes, records, and day-to-day operations running smoothly.",
+    copy: "Virtual assistant, coordinator, and data entry roles — schedules, inboxes, records, and day-to-day operations, done remotely.",
     image: "/work-professional-real.jpg",
     meta: "VA · Data Entry · Scheduling",
+    departmentSlug: "administration",
+    cta: "Browse administration roles",
   },
   {
     title: "Tech, Data & Growth",
-    copy: "IT support, developers, analysts, and marketing specialists — vetted professionals who plug straight into your tools and workflows.",
+    copy: "IT support, developer, analyst, and marketing roles — work with the tools you already know, and apply free.",
     image: "/work-team-real.jpg",
     meta: "IT Support · Data · Marketing",
+    departmentSlug: "data",
+    cta: "Browse data roles",
   },
 ];
+
+const popularSearches = ["Support", "Virtual Assistant", "Data Entry"];
 
 const steps = [
   [
     "01",
-    "Tell us the role",
-    "Share what the work involves, the hours and time zones, and what a great hire looks like.",
+    "Browse roles",
+    "Search remote jobs by keyword and category, and read the full role — hours, pay, and requirements — before you apply.",
   ],
   [
     "02",
-    "Meet a vetted shortlist",
-    "We source and screen remote candidates, then share a focused shortlist with context on each person.",
+    "Apply free",
+    "Apply on the role page with your CV and answers to the role's questions. Applying costs nothing, at any stage.",
   ],
   [
     "03",
-    "Onboard and stay supported",
-    "We handle contracts, payroll, and compliance — and stay close through onboarding and beyond.",
+    "Verify your email",
+    "Open the secure magic link we email you (valid 15 minutes) to confirm your address and unlock your candidate portal.",
+  ],
+  [
+    "04",
+    "Track your application",
+    "See your status, complete any technical check or role assessment, and follow updates from the hiring team in one place.",
   ],
 ];
 
 export function LandingPage() {
+  const [, setLocation] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
+  const [keyword, setKeyword] = useState("");
   const [jobs, setJobs] = useState<
     {
       slug: string;
@@ -71,17 +113,58 @@ export function LandingPage() {
   const [formMessage, setFormMessage] = useState("");
 
   useEffect(() => {
-    document.title = "SwiftJob | People for the work ahead";
+    document.title = "SwiftJob - Find remote jobs | Apply free";
     fetchJobs()
-      .then((data) => setJobs(data.slice(0, 3)))
+      // Keep the FULL fetched list: the category cards count departments
+      // from it (a 3-job preview slice would miscount every department).
+      // The "latest roles" preview slices to 3 at render time instead.
+      .then((data) => setJobs(data))
       .catch(() => setJobs([]));
   }, []);
+
+  // Per-department counts from the FULL fetched list, keyed by canonical
+  // slugifyDepartment slug — the same counting CategoryLanding's related
+  // categories use, so a card clears the gate exactly when its category
+  // page would render a real listing (>= MIN_ROLES_PER_CATEGORY).
+  const departmentCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const job of jobs) {
+      const department =
+        typeof job.department === "string" ? job.department.trim() : "";
+      if (!department) continue;
+      const slug = slugifyDepartment(department);
+      if (!slug) continue;
+      counts.set(slug, (counts.get(slug) ?? 0) + 1);
+    }
+    return counts;
+  }, [jobs]);
+
+  useEffect(() => {
+    if (!mobileOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+        mobileMenuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
+
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const q = keyword.trim();
+    setLocation(q ? `/careers?q=${encodeURIComponent(q)}` : "/careers");
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     // Capture before awaiting — event.currentTarget is null after the await.
     const formEl = event.currentTarget;
     const data = new FormData(formEl);
+    const interest = data.get("interest");
     setFormState("busy");
     setFormMessage("");
     try {
@@ -99,6 +182,11 @@ export function LandingPage() {
         throw new Error("We could not send your message. Please try again.");
       setFormState("success");
       setFormMessage("Thanks. We will be in touch shortly.");
+      trackClientEvent("contact_submit", {
+        properties: {
+          interest: typeof interest === "string" ? interest : undefined,
+        },
+      });
       formEl.reset();
     } catch (error) {
       setFormState("error");
@@ -112,81 +200,167 @@ export function LandingPage() {
 
   return (
     <div className="landing-v2">
+      <a className="sj-skip-link" href="#main-content">Skip to main content</a>
       <header className="landing-v2-header">
         <div className="landing-v2-nav">
           <Link href="/" className="landing-v2-brand">
-            <img src="/swiftjob-mark.png?v=supplied-20260912" alt="SwiftJob" />
+            <img src="/swiftjob-mark.png?v=supplied-20260912" alt="" aria-hidden="true" />
             <span>SwiftJob</span>
           </Link>
-          <nav className="landing-v2-links" aria-label="Primary navigation">
-            <a href="#work">What we do</a>
+          <nav className="landing-v2-links" aria-label="Main navigation">
+            <Link href="/careers">Jobs</Link>
+            <a href="#work">Categories</a>
             <a href="#process">How it works</a>
-            <Link href="/careers">Careers</Link>
-            <a href="#contact">Contact</a>
+            <Link href="/for-employers">For employers</Link>
           </nav>
           <div className="landing-v2-actions">
+            <LocaleSwitcher />
             <Link href="/login" className="landing-v2-login">
-              Candidate access <ArrowUpRight size={14} />
+              Sign in <ArrowUpRight size={14} aria-hidden="true" />
             </Link>
-            <a href="#contact" className="landing-v2-button">
-              Talk to SwiftJob <ArrowUpRight size={15} />
-            </a>
+            <Link href="/careers" className="landing-v2-button">
+              Browse jobs <ArrowUpRight size={15} aria-hidden="true" />
+            </Link>
           </div>
           <button
+            ref={mobileMenuButtonRef}
+            type="button"
             className="landing-v2-menu"
             aria-label={mobileOpen ? "Close menu" : "Open menu"}
+            aria-expanded={mobileOpen}
+            aria-controls="landing-mobile-nav"
             onClick={() => setMobileOpen((open) => !open)}
           >
-            {mobileOpen ? <X /> : <Menu />}
+            {mobileOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
           </button>
         </div>
         {mobileOpen && (
-          <div className="landing-v2-mobile">
+          <nav id="landing-mobile-nav" className="landing-v2-mobile" aria-label="Mobile navigation">
+            <LocaleSwitcher />
+            <Link href="/careers" onClick={() => setMobileOpen(false)}>
+              Jobs
+            </Link>
             <a href="#work" onClick={() => setMobileOpen(false)}>
-              What we do
+              Categories
             </a>
             <a href="#process" onClick={() => setMobileOpen(false)}>
               How it works
             </a>
-            <Link href="/careers">Careers</Link>
-            <Link href="/login">Candidate access</Link>
-            <a href="#contact" onClick={() => setMobileOpen(false)}>
-              Contact
-            </a>
-            <a href="#contact" className="landing-v2-button">
-              Talk to SwiftJob <ArrowUpRight size={15} />
-            </a>
-          </div>
+            <Link href="/for-employers" onClick={() => setMobileOpen(false)}>
+              For employers
+            </Link>
+            <Link href="/login" onClick={() => setMobileOpen(false)}>
+              Sign in
+            </Link>
+            <Link
+              href="/careers"
+              className="landing-v2-button"
+              onClick={() => setMobileOpen(false)}
+            >
+              Browse jobs <ArrowUpRight size={15} aria-hidden="true" />
+            </Link>
+          </nav>
         )}
       </header>
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <section className="landing-v2-hero landing-v2-hero-centered">
           <div className="landing-v2-hero-copy">
             <span className="landing-v2-eyebrow">
-              Remote staffing, done properly
+              Remote jobs, free to apply
             </span>
             <h1>
-              Remote talent.
+              Find your next
               <br />
-              <em>For your team.</em>
+              <em>remote job.</em>
             </h1>
             <p>
-              SwiftJob is a remote-first staffing and BPO partner. We connect
-              organizations with vetted professionals for customer support,
-              admin, technical, and back-office roles — 100% remote, across time
-              zones.
+              Browse real remote roles in support, admin, tech and more. Free
+              for candidates: we never ask candidates for money at any stage.
             </p>
-            <div className="landing-v2-hero-actions">
-              <a
+            <form
+              className="landing-v2-form"
+              onSubmit={submitSearch}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: 8,
+                marginBottom: 20,
+              }}
+            >
+              <label style={{ flex: 1, minWidth: 0 }}>
+                <span
+                  style={{
+                    position: "absolute",
+                    width: 1,
+                    height: 1,
+                    overflow: "hidden",
+                    clipPath: "inset(50%)",
+                  }}
+                >
+                  Job title or keyword
+                </span>
+                <input
+                  name="q"
+                  value={keyword}
+                  onChange={(event) => setKeyword(event.target.value)}
+                  placeholder="Job title or keyword..."
+                  aria-label="Job title or keyword"
+                  style={{ marginTop: 0 }}
+                />
+              </label>
+              <button
+                type="submit"
                 className="landing-v2-button landing-v2-button-dark"
-                href="#contact"
               >
-                Build your team <ArrowUpRight size={16} />
-              </a>
-              <Link href="/careers" className="landing-v2-text-link">
-                Find a role <ArrowRight size={16} />
+                <Search size={15} /> Search
+              </button>
+            </form>
+            <div
+              role="group"
+              aria-label="Popular searches"
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                marginBottom: 20,
+              }}
+            >
+              <span style={{ fontSize: 12, fontWeight: 700 }}>Popular:</span>
+              {popularSearches.map((term) => (
+                <Link
+                  key={term}
+                  href={`/careers?q=${encodeURIComponent(term)}`}
+                  aria-label={`Search for ${term} jobs`}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    padding: "6px 12px",
+                    border: "1px solid var(--lv-line, rgba(25,26,24,0.18))",
+                    borderRadius: 999,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    textDecoration: "none",
+                    background: "rgba(255,255,255,0.72)",
+                  }}
+                >
+                  {term}
+                </Link>
+              ))}
+            </div>
+            <div className="landing-v2-hero-actions">
+              <Link
+                href="/careers"
+                className="landing-v2-button landing-v2-button-dark"
+              >
+                Browse jobs <ArrowUpRight size={16} aria-hidden="true" />
               </Link>
+              <a href="#how-applying-works" className="landing-v2-text-link">
+                How applying works <ArrowRight size={16} />
+              </a>
             </div>
           </div>
           <div
@@ -221,15 +395,14 @@ export function LandingPage() {
         <section className="landing-v2-section landing-v2-intro" id="about">
           <div className="landing-v2-section-label">01 / THE WORK</div>
           <div>
-            <h2>Every organization has work that matters.</h2>
+            <h2>Find work that fits your life and your skills.</h2>
             <p>
-              We help you staff it remotely. That might be a support team that
-              covers your customers around the clock, an assistant keeping
-              operations organized, or a specialist behind the scenes — sourced,
-              vetted, and managed by us.
+              Browse remote roles in customer experience, admin, tech and
+              more. Read the full role before you apply, apply free, and
+              track every application from one place.
             </p>
-            <a href="#process" className="landing-v2-text-link">
-              How we help <ArrowRight size={16} />
+            <a href="#how-applying-works" className="landing-v2-text-link">
+              How applying works <ArrowRight size={16} />
             </a>
           </div>
         </section>
@@ -240,7 +413,7 @@ export function LandingPage() {
           <div className="landing-v2-section-heading">
             <div>
               <span className="landing-v2-eyebrow">
-                <i /> Where we help
+                <i /> Browse by category
               </span>
               <h2>
                 Different work.
@@ -249,27 +422,57 @@ export function LandingPage() {
               </h2>
             </div>
             <p>
-              We do not force every role into the same mould. We take the time
-              to understand the work, the working hours, and the people who will
-              thrive in it — then match accordingly.
+              Pick a category to see the kind of remote roles you can apply
+              for — in support, admin, tech and more. Every application is
+              free, and you track it from one portal.
             </p>
           </div>
           <div className="landing-v2-category-grid">
-            {categories.map((category) => (
-              <article className="landing-v2-category" key={category.title}>
+            {categories.map((category) => {
+              const hasEnoughRoles =
+                (departmentCounts.get(category.departmentSlug) ?? 0) >=
+                MIN_ROLES_PER_CATEGORY;
+              const href = hasEnoughRoles
+                ? `/careers/category/${category.departmentSlug}`
+                : "/careers";
+              return (
+              <Link
+                href={href}
+                className="landing-v2-category"
+                key={category.title}
+                aria-label={
+                  hasEnoughRoles
+                    ? `Browse ${category.title} jobs`
+                    : "Browse all jobs"
+                }
+                style={{
+                  display: "block",
+                  textDecoration: "none",
+                  color: "inherit",
+                }}
+              >
                 <img src={category.image} alt="" />
                 <div className="landing-v2-category-body">
                   <span>{category.meta}</span>
                   <h3>{category.title}</h3>
                   <p>{category.copy}</p>
-                  <ArrowUpRight size={19} />
+                  <span
+                    className="landing-v2-text-link"
+                    style={{ marginTop: 14 }}
+                    aria-hidden="true"
+                  >
+                    {hasEnoughRoles ? category.cta : "Browse all jobs"}{" "}
+                    <ArrowRight size={14} aria-hidden="true" />
+                  </span>
+                  <ArrowUpRight size={19} aria-hidden="true" />
                 </div>
-              </article>
-            ))}
+              </Link>
+              );
+            })}
           </div>
         </section>
 
-        <section className="landing-v2-split">
+        <section className="landing-v2-split" id="employers">
           <div className="landing-v2-split-image">
             <img
               src="/team-call.jpg"
@@ -278,12 +481,12 @@ export function LandingPage() {
           </div>
           <div className="landing-v2-split-copy">
             <span className="landing-v2-eyebrow">
-              <i /> For organizations
+              <i /> For employers
             </span>
             <h2>Hiring should feel clear, not like a second job.</h2>
             <p>
-              We take the search, screening, paperwork, and people operations
-              off your plate—so your team can stay focused on the work itself.
+              Hiring remotely? Tell us about the role and we will help you
+              reach candidates for it.
             </p>
             <ul>
               <li>
@@ -293,15 +496,16 @@ export function LandingPage() {
                 <Check size={16} /> A focused shortlist, not a stack of CVs
               </li>
               <li>
-                <Check size={16} /> Support that continues after the start date
+                <Check size={16} /> Ongoing support after the start date, as
+                agreed with your team
               </li>
             </ul>
-            <a
-              href="#contact"
+            <Link
+              href="/for-employers"
               className="landing-v2-button landing-v2-button-dark"
             >
-              Tell us what you need <ArrowUpRight size={16} />
-            </a>
+              For employers <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
           </div>
         </section>
 
@@ -309,17 +513,17 @@ export function LandingPage() {
           <div className="landing-v2-section-heading">
             <div>
               <span className="landing-v2-eyebrow">
-                <i /> A better way to hire
+                <i /> How applying works
               </span>
               <h2>
-                Simple steps.
+                Browse. Apply.
                 <br />
-                <em>Serious follow-through.</em>
+                <em>Verify. Track.</em>
               </h2>
             </div>
             <p>
-              You always know what is happening, what we need from you, and what
-              happens next.
+              Four steps, one portal. You always know your application
+              status, what we need from you, and what happens next.
             </p>
           </div>
           <div className="landing-v2-step-grid">
@@ -333,12 +537,12 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="landing-v2-roles">
+        <section className="landing-v2-roles" aria-labelledby="latest-roles-heading">
           <div>
             <span className="landing-v2-eyebrow">
-              <i /> For professionals
+              <i /> Open roles
             </span>
-            <h2>Find work that fits your life and your skills.</h2>
+            <h2 id="latest-roles-heading">Latest open remote roles</h2>
             <p>
               Explore legitimate opportunities, understand the role before you
               apply, and keep track of your application from one place.
@@ -346,8 +550,9 @@ export function LandingPage() {
             <Link
               href="/careers"
               className="landing-v2-button landing-v2-button-light"
+              aria-label="View all jobs"
             >
-              Browse open roles <ArrowUpRight size={16} />
+              View all jobs <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
           </div>
           <div className="landing-v2-roles-image" aria-hidden="true">
@@ -355,7 +560,7 @@ export function LandingPage() {
           </div>
           <div className="landing-v2-role-list">
             {(jobs.length
-              ? jobs
+              ? jobs.slice(0, 3)
               : [
                   {
                     slug: "careers",
@@ -373,13 +578,13 @@ export function LandingPage() {
               >
                 <span>{job.department}</span>
                 <strong>{job.title}</strong>
-                <ArrowUpRight size={17} />
+                <ArrowUpRight size={17} aria-hidden="true" />
               </Link>
             ))}
           </div>
         </section>
 
-        <section className="landing-v2-portal">
+        <section className="landing-v2-portal" id="how-applying-works">
           <div className="landing-v2-section-heading">
             <div>
               <span className="landing-v2-eyebrow">
@@ -439,7 +644,7 @@ export function LandingPage() {
               href="/login"
               className="landing-v2-button landing-v2-button-light"
             >
-              Open candidate portal <ArrowUpRight size={16} />
+              Open candidate portal <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
             <span>
               Applied already? Check your inbox for the magic link, or use the
@@ -451,20 +656,29 @@ export function LandingPage() {
         <section className="landing-v2-contact" id="contact">
           <div className="landing-v2-contact-copy">
             <span className="landing-v2-eyebrow">
-              <i /> Start a conversation
+              <i /> Get in touch
             </span>
             <h2>Let&apos;s work out the next step.</h2>
             <p>
-              Whether you are hiring one person or building a whole team, we
-              will help you work out the next practical step.
+              Questions about a role, your application, or your candidate
+              portal? Message us below — applying is free, and we never ask
+              candidates for money. Hiring? See the For employers section
+              above, or pick that option in the form.
             </p>
             <div className="landing-v2-contact-details">
               <span>
-                <UsersRound size={16} /> Employers and hiring teams
-              </span>
-              <span>
                 <BriefcaseBusiness size={16} /> Candidates and professionals
               </span>
+              <span>
+                <UsersRound size={16} /> Employers and hiring teams
+              </span>
+              <a
+                href={PUBLIC_CONTACT_PHONE_HREF}
+                aria-label={`Call SwiftJob at ${PUBLIC_CONTACT_PHONE}`}
+              >
+                <Phone size={16} />
+                <span>{PUBLIC_CONTACT_PHONE}</span>
+              </a>
             </div>
           </div>
           <form className="landing-v2-form" onSubmit={submit}>
@@ -478,7 +692,7 @@ export function LandingPage() {
                 required
                 type="email"
                 name="email"
-                placeholder="you@company.com"
+                placeholder="you@example.com"
               />
             </label>
             <label>
@@ -487,9 +701,9 @@ export function LandingPage() {
                 <option value="" disabled>
                   Select one
                 </option>
-                <option>Hiring a team</option>
-                <option>Filling a specific role</option>
                 <option>Finding work</option>
+                <option>Filling a specific role</option>
+                <option>Hiring a team</option>
                 <option>Something else</option>
               </select>
             </label>
@@ -518,12 +732,43 @@ export function LandingPage() {
               disabled={formState === "busy"}
             >
               {formState === "busy" ? "Sending…" : "Send enquiry"}{" "}
-              <ArrowUpRight size={16} />
+              <ArrowUpRight size={16} aria-hidden="true" />
             </button>
           </form>
         </section>
       </main>
       <SiteFooter />
+      <div className="sticky-mobile-cta-spacer" aria-hidden="true" style={{ height: "calc(76px + env(safe-area-inset-bottom, 0px))" }} />
+      <div
+        className="sticky-mobile-cta"
+        style={{
+          position: "fixed",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 60,
+          padding: "12px 16px calc(12px + env(safe-area-inset-bottom, 0px))",
+          background: "rgba(255,255,255,0.97)",
+          borderTop: "1px solid rgba(25,26,24,0.12)",
+          boxShadow: "0 -8px 24px rgba(25,26,24,0.08)",
+        }}
+      >
+        <Link
+          href="/careers"
+          className="landing-v2-button landing-v2-button-dark"
+          aria-label="Browse jobs"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            width: "100%",
+            minHeight: 48,
+          }}
+        >
+          Browse jobs <ArrowUpRight size={16} aria-hidden="true" />
+        </Link>
+      </div>
+      <style>{`@media (min-width: 761px){.sticky-mobile-cta,.sticky-mobile-cta-spacer{display:none!important}}`}</style>
     </div>
   );
 }

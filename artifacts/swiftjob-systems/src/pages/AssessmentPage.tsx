@@ -123,11 +123,13 @@ export function AssessmentPage() {
           }
           if (json.techCheck?.status !== "completed") {
             setStep("intro");
-          } else if (json.assessmentRequired && !json.assessmentAvailable) {
-            setStep("locked");
           } else if (json.status === "completed" && json.result) {
+            // A result the server returned wins over locked. The server
+            // still decides availability and whether a result is sent.
             setResult(json.result);
             setStep("done");
+          } else if (json.assessmentRequired && !json.assessmentAvailable) {
+            setStep("locked");
           } else if (json.track === "none" || !json.needsAssessment) {
             setStep("done");
           } else {
@@ -365,7 +367,7 @@ export function AssessmentPage() {
             </p>
             {deviceStatus === "mobile" && (
               <div className="assessment-actions" style={{ justifyContent: "center" }}>
-                <a href="/login" className="button button-blue">
+                <a href="/candidate/applications" className="button button-blue">
                   Return to candidate portal
                 </a>
               </div>
@@ -479,7 +481,7 @@ export function AssessmentPage() {
               <a href="/careers" className="button button-blue">
                 View more positions
               </a>
-              <a href="/login" className="button button-dark">
+              <a href="/candidate/applications" className="button button-dark">
                 Return to candidate portal
               </a>
             </div>
@@ -671,7 +673,7 @@ export function AssessmentPage() {
                   {techCheckPending ? "Complete your check" : "Continue assessment"} <ArrowRight size={16} />
                 </button>
                 <a
-                  href="/careers"
+                  href="/candidate/applications"
                   className="button button-dark"
                   style={{
                     background: "transparent",

@@ -247,7 +247,14 @@ export const jobRepository = {
   ): Promise<Job | undefined> {
     const db = getDb();
     const conditions = [eq(jobs.slug, slug)];
-    if (!includeInactive) conditions.push(eq(jobs.isActive, true));
+    if (!includeInactive) {
+      conditions.push(eq(jobs.isActive, true));
+      // Public reads hide expired roles; admin reads (includeInactive)
+      // keep them visible so ops can renew or retire. No expiry = live.
+      conditions.push(
+        sql`${jobs.expiresAt} IS NULL OR ${jobs.expiresAt} > ${new Date()}`,
+      );
+    }
     const [result] = await db
       .select()
       .from(jobs)
@@ -264,7 +271,12 @@ export const jobRepository = {
     return db
       .select()
       .from(jobs)
-      .where(eq(jobs.isActive, true))
+      .where(
+        and(
+          eq(jobs.isActive, true),
+          sql`${jobs.expiresAt} IS NULL OR ${jobs.expiresAt} > ${new Date()}`,
+        ),
+      )
       .orderBy(desc(jobs.postedDate));
   },
 
@@ -1731,7 +1743,13 @@ export const campaignRepository = {
     const [jobsRow] = await db
       .select({ n: drizzleCount() })
       .from(jobs)
-      .where(eq(jobs.isActive, true));
+      // Match the public job reads: expired roles are not open jobs.
+      .where(
+        and(
+          eq(jobs.isActive, true),
+          sql`${jobs.expiresAt} IS NULL OR ${jobs.expiresAt} > ${new Date()}`,
+        ),
+      );
     const [appsRow] = await db.select({ n: drizzleCount() }).from(applications);
     const [refsRow] = await db
       .select({

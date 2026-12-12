@@ -11,9 +11,9 @@ const SUPPORTED_ROLES = [
 export function ClientMarquee() {
   const row = [...SUPPORTED_ROLES, ...SUPPORTED_ROLES];
   return (
-    <section className="client-marquee" aria-label="Roles SwiftJob supports">
+    <section className="client-marquee" aria-label="Roles hiring now on SwiftJob">
       <div className="client-marquee-inner">
-        <span className="client-marquee-label">Roles we help teams fill</span>
+        <span className="client-marquee-label">Roles hiring now on SwiftJob</span>
         <div className="client-marquee-viewport">
           <div className="client-marquee-track">
             {row.map((role, i) => (

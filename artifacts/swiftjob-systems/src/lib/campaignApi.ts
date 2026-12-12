@@ -1,3 +1,5 @@
+import { trackClientEvent } from "@/lib/tracking";
+
 export interface PublicCampaign {
   slug: string;
   channel: string;
@@ -38,6 +40,34 @@ export async function recordCampaignVisit(
   } catch {
     // Tracking is best-effort; never block the visitor.
   }
+}
+
+/**
+ * Campaign CTA click: fires the first-party "campaign_cta_click" analytics
+ * event AND records the clicked-CTA visit via the existing
+ * recordCampaignVisit(slug, true) POST (POST /api/campaigns/:slug/visit,
+ * keepalive) -- the same POST CampaignLanding's handleCta already makes.
+ * The POST is reused, not reimplemented, so there is exactly one visit
+ * POST implementation.
+ *
+ * Coordinator wiring: REPLACE the existing recordCampaignVisit(slug, true)
+ * call in CampaignLanding.handleCta with trackCampaignCta(slug). Do not
+ * call both, or the clicked-CTA visit will be double-counted. The
+ * separate Meta trackEvent("lead", ...) call in handleCta is untouched by
+ * this helper and stays as-is unless the coordinator decides otherwise.
+ *
+ * Fire-and-forget (returns void, like the current handleCta usage): both
+ * trackClientEvent and recordCampaignVisit swallow their own failures.
+ * "campaign_cta_click" is accepted by the backend zod enum in
+ * POST /api/analytics/events.
+ */
+export function trackCampaignCta(slug: string): void {
+  if (!slug) return;
+  trackClientEvent("campaign_cta_click", {
+    entityType: "campaign",
+    entityId: slug,
+  });
+  void recordCampaignVisit(slug, true);
 }
 
 export interface PublicStats {

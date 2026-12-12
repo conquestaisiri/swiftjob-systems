@@ -1,3 +1,9 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /candidate
+Disallow: /login
+Disallow: /assessment
+Disallow: /r/
+
 Sitemap: https://swiftjob.online/sitemap.xml

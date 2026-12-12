@@ -62,9 +62,10 @@ try {
   const headers={'cf-connecting-ip':'198.51.100.77'};
   const statuses=[];
   for(let i=0;i<10;i++) statuses.push((await h.request('/api/auth/login-password',{method:'POST',headers,body:{email:'unknown@example.test',password}})).status);
-  assert.deepEqual(statuses,Array(10).fill(401));
+  assert.deepEqual(statuses,[401,401,401,401,401,429,429,429,429,429]);
   assert.equal((await h.request('/api/auth/login-password',{method:'POST',headers,body:{email:'unknown@example.test',password}})).status,429);
-  assert.equal((await h.request('/api/auth/login-password',{method:'POST',headers:{'cf-connecting-ip':'198.51.100.78'},body:{email:'unknown@example.test',password}})).status,401);
+  assert.equal((await h.request('/api/auth/login-password',{method:'POST',headers:{'cf-connecting-ip':'198.51.100.78'},body:{email:'unknown@example.test',password}})).status,429);
+   assert.equal((await h.request('/api/auth/login-password',{method:'POST',headers:{'cf-connecting-ip':'198.51.100.78'},body:{email:'fresh@example.test',password}})).status,401);
  });
  await check('Signed tokens with invalid role, email or missing expiry rejected',async()=>{
   const original=decodeJwt(passwordToken);const secret=new TextEncoder().encode(h.env.JWT_SECRET);

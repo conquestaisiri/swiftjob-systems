@@ -7,3 +7,6 @@ export const SUPPORT_EMAIL =
 export const CAREERS_EMAIL =
   (import.meta.env.VITE_CAREERS_EMAIL as string | undefined) ??
   "careers@swiftjob.online";
+
+export const PUBLIC_CONTACT_PHONE = "+1 346 255 5031";
+export const PUBLIC_CONTACT_PHONE_HREF = "tel:+13462555031";

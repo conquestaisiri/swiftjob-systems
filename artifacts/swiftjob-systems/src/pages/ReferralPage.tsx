@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Link } from "wouter";
 import {
   Briefcase,
@@ -19,6 +19,13 @@ import { trackEvent } from "@/lib/tracking";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
+
+/** Bounded reveal attempts per fetchRoomLink call: the initial POST plus
+ *  retries after server 425 responses. A manual "Try again" in NextStepFlow
+ *  starts a fresh bounded loop. */
+const MAX_REVEAL_ATTEMPTS = 3;
+/** Server clamps the reveal delay to 5–300s; never wait longer than that. */
+const MAX_RETRY_AFTER_SECONDS = 300;
 
 interface JobStub {
   slug: string;
@@ -74,6 +81,161 @@ export function ReferralPage() {
   const [tracking, setTracking] = useState(false);
   const [flowOpen, setFlowOpen] = useState(false);
   const [applyHref, setApplyHref] = useState<string | null>(null);
+
+  // Reveal-retry lifecycle: refs (not state) so a pending 425 wait never
+  // re-renders the page or restarts NextStepFlow's countdown effect, and so
+  // unmount / flow-close can cancel the wait instead of firing a stray
+  // reveal POST afterwards.
+  const mountedRef = useRef(true);
+  const revealTokenRef = useRef(0);
+  const revealSleepRef = useRef<{ timer: number; resolve: () => void } | null>(
+    null,
+  );
+
+  const cancelRevealSleep = useCallback(() => {
+    const pending = revealSleepRef.current;
+    if (pending) {
+      window.clearTimeout(pending.timer);
+      revealSleepRef.current = null;
+      pending.resolve();
+    }
+  }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      revealTokenRef.current += 1;
+      cancelRevealSleep();
+    };
+  }, [cancelRevealSleep]);
+
+  const waitForReveal = useCallback((ms: number) => {
+    return new Promise<void>((resolve) => {
+      const timer = window.setTimeout(() => {
+        revealSleepRef.current = null;
+        resolve();
+      }, ms);
+      revealSleepRef.current = { timer, resolve };
+    });
+  }, []);
+
+  /** Record a Continue click (the server's reveal-wait anchor). Best-effort. */
+  const recordClick = useCallback(
+    async (path?: string) => {
+      try {
+        const device =
+          analyzeDevice().verdict === "mobile" ? "mobile" : "laptop";
+        await fetch(`${API_BASE}/api/referrals/${encodeURIComponent(code)}/click`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            device,
+            meta: deviceMeta(),
+            // Mobile users heading to the job page were redirected, not blocked.
+            ...(path ? { path } : {}),
+          }),
+        });
+      } catch {
+        /* tracking is best-effort */
+      }
+    },
+    [code],
+  );
+
+  const configuredDelaySeconds = nextStep?.delaySeconds ?? 0;
+
+  /**
+   * Reveal the room link, honouring the server-side wait: on 425, wait the
+   * server-provided retryAfterSeconds (body field, falling back to the
+   * Retry-After header) and retry, bounded to MAX_REVEAL_ATTEMPTS POSTs.
+   * When the server reports no click anchor — retryAfterSeconds equals the
+   * full configured delay (the server sets exactly that when lastClickedAt
+   * is missing/unparseable), or an explicit no-click body field if present —
+   * re-POST /click once first so the retry has an anchor to wait against.
+   * Returns "" on final failure so NextStepFlow surfaces its error UI.
+   */
+  const fireReveal = useCallback(
+    async (
+      reportRetryAfter?: (retryAfterSeconds: number) => void,
+    ): Promise<string> => {
+      const token = ++revealTokenRef.current;
+      const isCurrent = () =>
+        mountedRef.current && revealTokenRef.current === token;
+      let anchorClickRecorded = false;
+
+      for (let attempt = 1; attempt <= MAX_REVEAL_ATTEMPTS; attempt++) {
+        if (!isCurrent()) return "";
+        let res: Response;
+        try {
+          res = await fetch(
+            `${API_BASE}/api/referrals/${encodeURIComponent(code)}/reveal`,
+            { method: "POST" },
+          );
+        } catch {
+          return "";
+        }
+        if (!isCurrent()) return "";
+        if (res.ok) {
+          const data = (await res
+            .json()
+            .catch(() => null)) as { roomLink?: unknown } | null;
+          return typeof data?.roomLink === "string" ? data.roomLink : "";
+        }
+        // Only 425 is retryable here; anything else (or the last attempt)
+        // falls through to NextStepFlow's existing error UI.
+        if (res.status !== 425 || attempt === MAX_REVEAL_ATTEMPTS) return "";
+
+        const body = (await res
+          .json()
+          .catch(() => null)) as Record<string, unknown> | null;
+        if (!isCurrent()) return "";
+        const bodyRetry =
+          typeof body?.retryAfterSeconds === "number" &&
+          Number.isFinite(body.retryAfterSeconds)
+            ? body.retryAfterSeconds
+            : Number.NaN;
+        const headerRetry = Number.parseInt(
+          res.headers.get("Retry-After") ?? "",
+          10,
+        );
+        const retryAfterSeconds = Math.min(
+          MAX_RETRY_AFTER_SECONDS,
+          Math.max(
+            1,
+            Math.round(
+              Number.isFinite(bodyRetry)
+                ? bodyRetry
+                : Number.isFinite(headerRetry)
+                  ? headerRetry
+                  : configuredDelaySeconds || 1,
+            ),
+          ),
+        );
+
+        const serverSaysNoClick =
+          body?.clickRequired === true ||
+          body?.requiresClick === true ||
+          body?.reason === "no_click" ||
+          body?.reason === "click_required" ||
+          body?.reason === "no_anchor";
+        const atFullDelay =
+          configuredDelaySeconds > 0 &&
+          retryAfterSeconds >= configuredDelaySeconds;
+        if (!anchorClickRecorded && (serverSaysNoClick || atFullDelay)) {
+          anchorClickRecorded = true;
+          await recordClick();
+          if (!isCurrent()) return "";
+        }
+
+        reportRetryAfter?.(retryAfterSeconds);
+        await waitForReveal(retryAfterSeconds * 1000);
+        if (!isCurrent()) return "";
+      }
+      return "";
+    },
+    [code, configuredDelaySeconds, recordClick, waitForReveal],
+  );
 
   useEffect(() => {
     if (!code) {
@@ -228,44 +390,14 @@ export function ReferralPage() {
     roomNote: content.roomNote,
   };
 
-  const fireReveal = async (): Promise<string> => {
-    try {
-      const res = await fetch(
-        `${API_BASE}/api/referrals/${encodeURIComponent(code)}/reveal`,
-        { method: "POST" },
-      );
-      if (!res.ok) return "";
-      const data = await res.json();
-      return typeof data.roomLink === "string" ? data.roomLink : "";
-    } catch {
-      return "";
-    }
-  };
-
   const handleContinue = async () => {
     if (tracking) return;
     trackEvent("referral_start", { referral: code });
-    const analysis = analyzeDevice();
-    const device = analysis.verdict === "mobile" ? "mobile" : "laptop";
     // Fire tracking (beacon) to the backend regardless of device so the admin
     // is notified of who/when/device. All devices proceed.
     try {
       setTracking(true);
-      await fetch(
-        `${API_BASE}/api/referrals/${encodeURIComponent(code)}/click`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            device,
-            meta: deviceMeta(),
-            // Mobile users heading to the job page were redirected, not blocked.
-            path: applyFallback ? "apply-fallback" : undefined,
-          }),
-        },
-      );
-    } catch {
-      /* tracking is best-effort */
+      await recordClick(applyFallback ? "apply-fallback" : undefined);
     } finally {
       setTracking(false);
     }
@@ -433,8 +565,7 @@ export function ReferralPage() {
                   <div>
                     <Briefcase size={13} />
                     <span>
-                      {content.workTypeLabel ||
-                        "100% remote · work from anywhere"}
+                      {content.workTypeLabel || "100% remote"}
                     </span>
                   </div>
                   <div>
@@ -479,7 +610,13 @@ export function ReferralPage() {
       {hasNextStepFlow && nextStep && (
         <NextStepFlow
           open={flowOpen}
-          onClose={() => setFlowOpen(false)}
+          onClose={() => {
+            // Cancel any pending 425 retry wait so no reveal POST fires
+            // after the user has closed the flow.
+            revealTokenRef.current += 1;
+            cancelRevealSleep();
+            setFlowOpen(false);
+          }}
           config={{ ...nextStep, roomLink: "" }}
           copy={flowCopy}
           fetchRoomLink={fireReveal}

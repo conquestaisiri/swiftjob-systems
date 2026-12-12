@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   Pencil,
   Trash2,
@@ -83,7 +83,7 @@ type ContentMap = Record<string, string>;
 interface ContentField {
   key: string;
   label: string;
-  group: "Page" | "Device gate" | "CTA & Support" | "Email" | "Next step";
+  group: "Page" | "CTA & Support" | "Email" | "Next step";
   textarea?: boolean;
   hint?: string;
 }
@@ -171,49 +171,6 @@ const CONTENT_FIELDS: ContentField[] = [
     hint: "Shown under the clock icon in the sidebar",
   },
   {
-    key: "gateTitle",
-    label: "Device gate — title",
-    group: "Device gate",
-  },
-  {
-    key: "gateSubtitle",
-    label: "Device gate — subtitle",
-    group: "Device gate",
-  },
-  {
-    key: "gateDetected",
-    label: 'Device gate — "viewing on phone" line',
-    group: "Device gate",
-  },
-  {
-    key: "gateBody",
-    label: "Device gate — body",
-    group: "Device gate",
-    textarea: true,
-  },
-  {
-    key: "gateAction",
-    label: "Device gate — action",
-    group: "Device gate",
-    textarea: true,
-  },
-  {
-    key: "gateLaptopHelp",
-    label: 'Device gate — "already on laptop" title',
-    group: "Device gate",
-  },
-  {
-    key: "gateLaptopHelpBody",
-    label: "Device gate — laptop help body",
-    group: "Device gate",
-    textarea: true,
-  },
-  {
-    key: "gateBackLabel",
-    label: "Device gate — back button label",
-    group: "Device gate",
-  },
-  {
     key: "securityNote",
     label: "Security note (below content)",
     group: "CTA & Support",
@@ -255,7 +212,7 @@ const CONTENT_FIELDS: ContentField[] = [
   },
 ];
 
-const TABS = ["Page", "Device gate", "CTA & Support", "Email"] as const;
+const TABS = ["Page", "CTA & Support", "Email"] as const;
 type ContentTab = (typeof TABS)[number];
 
 function interpolatePreview(
@@ -321,6 +278,9 @@ function ContentEditor({
       await onSave(draft, { applyToAll: isSelected ? applyToAll : true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save content");
+    } finally {
+      // Parent resolves (no throw) on 401 after handleAdminUnauthorized(),
+      // so a catch-only reset would leave the spinner stuck until redirect.
       setSaving(false);
     }
   };
@@ -334,6 +294,8 @@ function ContentEditor({
       await onReset();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to revert content");
+    } finally {
+      // Parent resolves (no throw) on 401 — reset here, not only in catch.
       setResetting(false);
     }
   };
@@ -415,8 +377,7 @@ function ContentEditor({
                   rows={
                     field.key.includes("Body") ||
                     field.key.includes("emailBody") ||
-                    field.key.includes("intro") ||
-                    field.key.includes("gate")
+                    field.key.includes("intro")
                       ? 6
                       : 3
                   }
@@ -554,6 +515,8 @@ function EditReferralModal({
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save");
+    } finally {
+      // Parent resolves (no throw) on 401 — reset here, not only in catch.
       setSaving(false);
     }
   };
@@ -887,6 +850,10 @@ export function ReferralsAdmin({ token }: { token: string }) {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (isUnauthorized(res)) {
+        handleAdminUnauthorized();
+        return;
+      }
       if (!res.ok) throw new Error("Failed to delete");
       setReferrals((prev) => prev.filter((r) => r.id !== row.id));
       setTotal((t) => Math.max(0, t - 1));
@@ -937,6 +904,10 @@ export function ReferralsAdmin({ token }: { token: string }) {
       },
       body: JSON.stringify(payload),
     });
+    if (isUnauthorized(res)) {
+      handleAdminUnauthorized();
+      return;
+    }
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || "Failed to update");
     setReferrals((prev) =>
@@ -993,6 +964,10 @@ export function ReferralsAdmin({ token }: { token: string }) {
         },
         body: JSON.stringify({ content: updated }),
       });
+      if (isUnauthorized(res)) {
+        handleAdminUnauthorized();
+        return;
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to save content");
       setContent(data.content);
@@ -1037,6 +1012,10 @@ export function ReferralsAdmin({ token }: { token: string }) {
         applyToAll: opts.applyToAll,
       }),
     });
+    if (isUnauthorized(res)) {
+      handleAdminUnauthorized();
+      return;
+    }
     const data = await res.json();
     if (!res.ok)
       throw new Error(
@@ -1068,6 +1047,10 @@ export function ReferralsAdmin({ token }: { token: string }) {
         },
         body: JSON.stringify({ ids }),
       });
+      if (isUnauthorized(res)) {
+        handleAdminUnauthorized();
+        return;
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to revert content");
       setSelected(new Set());
@@ -1112,6 +1095,10 @@ export function ReferralsAdmin({ token }: { token: string }) {
         },
         body: JSON.stringify({ ids: toSend, count: toSend.length }),
       });
+      if (isUnauthorized(res)) {
+        handleAdminUnauthorized();
+        return;
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to send");
       setStatus(data.status);

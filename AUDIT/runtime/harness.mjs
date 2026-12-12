@@ -34,7 +34,7 @@ export async function createHarness() {
     }
     throw new Error('External network blocked in audit harness: ' + new URL(url).origin);
   };
-  const env = { DATABASE_URL: 'postgresql://audit-local-only', RESEND_API_KEY: 're_audit_synthetic',
+  const env = { DATABASE_URL: 'postgresql://audit-local-only', RESEND_API_KEY: 're_audit_synthetic', NODE_ENV: 'development',
     EMAIL_FROM: 'SwiftJob <team@swiftjob.online>', HR_EMAIL: 'hr@example.test', SUPPORT_EMAIL: 'support@example.test',
     JWT_SECRET: 'synthetic-audit-secret-at-least-32-characters', ADMIN_EMAIL: 'admin@example.test',
     ADMIN_PASSWORD: 'SyntheticAdminPassword!42', FRONTEND_URL: 'https://swiftjob.example.test',
@@ -47,12 +47,22 @@ export async function createHarness() {
   let requestNumber = 0;
   async function request(route, { method = 'GET', body, rawBody, token, cookie, headers: extraHeaders = {} } = {}) {
     const headers = { 'cf-connecting-ip': '192.0.2.' + (++requestNumber % 250 + 1) };
+    // Node's Request omits Content-Length for FormData (browsers always send
+    // it); serialize explicitly so length-guarded routes see a real header.
+    const isForm = body instanceof FormData;
+    let wireBody = body;
+    if (isForm) {
+      const serialized = new Response(body);
+      wireBody = Buffer.from(await serialized.arrayBuffer());
+      headers['Content-Type'] = serialized.headers.get('content-type');
+      headers['Content-Length'] = String(wireBody.length);
+    }
     Object.assign(headers, extraHeaders);
-    if (rawBody !== undefined || (body !== undefined && !(body instanceof FormData))) headers['Content-Type'] = 'application/json';
+    if (rawBody !== undefined || (wireBody !== undefined && !isForm)) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = 'Bearer ' + token;
     if (cookie) headers.Cookie = cookie;
     const response = await app.fetch(new Request('https://swiftjob.example.test' + route, {
-      method, headers, body: rawBody ?? (body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body)),
+      method, headers, body: rawBody ?? (wireBody === undefined ? undefined : isForm ? wireBody : JSON.stringify(wireBody)),
     }), env, { waitUntil(promise) { pending.push(promise); }, passThroughOnException() {} });
     const text = await response.text();
     let data; try { data = JSON.parse(text); } catch { data = text; }

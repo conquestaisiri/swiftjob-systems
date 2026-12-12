@@ -29,6 +29,16 @@ export interface Job {
   hiringProcess: string[];
   applicationQuestions?: ApplicationQuestion[];
   referralRewardCents?: number | null;
+  // Structured columns (migration 020); optional, types only (V6-05).
+  region?: string | null;
+  salaryMinCents?: number | null;
+  salaryMaxCents?: number | null;
+  salaryCurrency?: string | null;
+  salaryPeriod?: string | null;
+  expiresAt?: string | null;
+  companyId?: string | null;
+  employerId?: string | null;
+  isFeatured?: boolean;
 }
 
 export const JOBS: Job[] = [
@@ -68,17 +78,14 @@ export const JOBS: Job[] = [
       "Execution",
     ],
     softwareTools: [
-      "Git",
       "Cloud platforms",
       "Project management suites",
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -131,11 +138,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -181,18 +187,16 @@ export const JOBS: Job[] = [
       "Analytical thinking",
     ],
     softwareTools: [
-      "Figma",
       "Notion",
       "Jira",
       "Git",
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -238,18 +242,15 @@ export const JOBS: Job[] = [
       "Analytical thinking",
     ],
     softwareTools: [
-      "Figma",
       "Notion",
       "Jira",
-      "Git",
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -302,11 +303,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -359,11 +359,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -409,17 +408,14 @@ export const JOBS: Job[] = [
       "Execution",
     ],
     softwareTools: [
-      "Git",
       "Cloud platforms",
       "Project management suites",
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -471,11 +467,9 @@ export const JOBS: Job[] = [
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -521,17 +515,14 @@ export const JOBS: Job[] = [
       "Execution",
     ],
     softwareTools: [
-      "Git",
       "Cloud platforms",
       "Project management suites",
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -583,11 +574,9 @@ export const JOBS: Job[] = [
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -633,17 +622,14 @@ export const JOBS: Job[] = [
       "Execution",
     ],
     softwareTools: [
-      "Git",
       "Cloud platforms",
       "Project management suites",
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -696,11 +682,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -753,11 +738,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -809,11 +793,9 @@ export const JOBS: Job[] = [
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -859,17 +841,14 @@ export const JOBS: Job[] = [
       "Execution",
     ],
     softwareTools: [
-      "Git",
       "Cloud platforms",
       "Project management suites",
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -922,11 +901,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -979,11 +957,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -1036,11 +1013,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -1086,18 +1062,15 @@ export const JOBS: Job[] = [
       "Analytical thinking",
     ],
     softwareTools: [
-      "Figma",
       "Notion",
       "Jira",
-      "Git",
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -1150,11 +1123,10 @@ export const JOBS: Job[] = [
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -1207,11 +1179,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -1264,11 +1235,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -1314,18 +1284,15 @@ export const JOBS: Job[] = [
       "Analytical thinking",
     ],
     softwareTools: [
-      "Figma",
       "Notion",
       "Jira",
-      "Git",
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -1371,17 +1338,14 @@ export const JOBS: Job[] = [
       "Execution",
     ],
     softwareTools: [
-      "Git",
       "Cloud platforms",
       "Project management suites",
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -1434,11 +1398,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -1491,11 +1454,10 @@ export const JOBS: Job[] = [
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -1548,11 +1510,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -1604,11 +1565,9 @@ export const JOBS: Job[] = [
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -1654,18 +1613,15 @@ export const JOBS: Job[] = [
       "Analytical thinking",
     ],
     softwareTools: [
-      "Figma",
       "Notion",
       "Jira",
-      "Git",
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -1718,11 +1674,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -1775,11 +1730,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -1825,18 +1779,15 @@ export const JOBS: Job[] = [
       "Analytical thinking",
     ],
     softwareTools: [
-      "Figma",
       "Notion",
       "Jira",
-      "Git",
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -1889,11 +1840,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -1942,15 +1892,13 @@ export const JOBS: Job[] = [
       "Figma",
       "Notion",
       "Jira",
-      "Git",
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -2002,11 +1950,9 @@ export const JOBS: Job[] = [
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -2058,11 +2004,9 @@ export const JOBS: Job[] = [
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -2114,11 +2058,9 @@ export const JOBS: Job[] = [
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -2171,11 +2113,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -2228,11 +2169,10 @@ export const JOBS: Job[] = [
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -2284,11 +2224,9 @@ export const JOBS: Job[] = [
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -2334,17 +2272,14 @@ export const JOBS: Job[] = [
       "Execution",
     ],
     softwareTools: [
-      "Git",
       "Cloud platforms",
       "Project management suites",
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -2390,17 +2325,14 @@ export const JOBS: Job[] = [
       "Execution",
     ],
     softwareTools: [
-      "Git",
       "Cloud platforms",
       "Project management suites",
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -2446,18 +2378,16 @@ export const JOBS: Job[] = [
       "Analytical thinking",
     ],
     softwareTools: [
-      "Figma",
       "Notion",
       "Jira",
       "Git",
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -2506,15 +2436,13 @@ export const JOBS: Job[] = [
       "Figma",
       "Notion",
       "Jira",
-      "Git",
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -2567,11 +2495,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -2623,11 +2550,9 @@ export const JOBS: Job[] = [
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -2676,15 +2601,13 @@ export const JOBS: Job[] = [
       "Figma",
       "Notion",
       "Jira",
-      "Git",
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -2736,11 +2659,9 @@ export const JOBS: Job[] = [
       "Communication tools",
     ],
     benefits: [
-      "Highly competitive compensation",
-      "Remote-first with flexible hours",
-      "Direct client and leadership exposure",
-      "Budget for learning and conferences",
-      "Clear equity-style growth paths",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
     ],
     workingHours: "Full-time, flexible with core hours that overlap your team and clients.",
     hiringProcess: [
@@ -2793,11 +2714,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -2843,18 +2763,16 @@ export const JOBS: Job[] = [
       "Analytical thinking",
     ],
     softwareTools: [
-      "Figma",
       "Notion",
       "Jira",
       "Git",
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -2907,11 +2825,10 @@ export const JOBS: Job[] = [
       "Analytics tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time, 40h/week with a few hours crossing time zones with your team.",
     hiringProcess: [
@@ -2964,11 +2881,10 @@ export const JOBS: Job[] = [
       "Ticketing tools",
     ],
     benefits: [
-      "Competitive monthly compensation",
-      "Remote-friendly, flexible working schedule",
-      "Structured onboarding and ongoing training",
+      "Compensation as stated in this listing",
+      "Remote-first role",
+      "Flexible scheduling within agreed core hours",
       "Clear performance reviews and progression paths",
-      "Dedicated People Partner for day-to-day support",
     ],
     workingHours: "Full-time. Your weekly schedule aligns with client working hours in your region.",
     hiringProcess: [
@@ -3033,7 +2949,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Ownership of meaningful product systems",
       "Growth into senior backend or engineering lead roles",
       "Learning budget and mentorship",
@@ -3096,7 +3012,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Exposure to full-cycle billing and finance operations",
       "Growth into AR analyst or finance roles",
       "Supportive finance team",
@@ -3160,7 +3076,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with a supportive marketing team",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Direct exposure to brand strategy",
       "Growth path into social media management and marketing",
       "Flexible schedule within engagement windows",
@@ -3289,7 +3205,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Meaningful impact on client security",
       "Certification and training budget",
       "Growth into senior security or SOC lead roles",
@@ -3355,7 +3271,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Direct impact on product and business decisions",
       "Growth into senior analyst or data science roles",
       "Learning budget for analytics courses",
@@ -3419,7 +3335,7 @@ export const JOBS: Job[] = [
     benefits: [
       "Fully remote role with flexible scheduling",
       "Paid training and certification in data annotation",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Clear growth path into data operations and quality lead roles",
       "Consistent workflow with weekly pay cycles",
     ],
@@ -3485,7 +3401,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote senior role with flexible hours",
-      "Highly competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Ownership of data infrastructure architecture",
       "Growth into lead data engineer or analytics engineering roles",
       "Learning and certification budget",
@@ -3551,7 +3467,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote senior role with flexible hours",
-      "Highly competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Ownership of critical data infrastructure",
       "Growth into data platform or SRE leadership roles",
       "Certification and training budget",
@@ -3619,7 +3535,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote senior role with flexible hours",
-      "Highly competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Ownership of platform reliability and automation",
       "Growth into platform or SRE leadership roles",
       "Certification and training budget",
@@ -3686,7 +3602,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Ownership of measurable client campaigns",
       "Growth into marketing automation lead roles",
       "Learning budget for marketing certifications",
@@ -3754,7 +3670,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Work on modern, varied client products",
       "Growth into senior frontend or full-stack roles",
       "Learning budget and conference support",
@@ -3823,7 +3739,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote senior role with flexible hours",
-      "Highly competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Ownership of product and architecture decisions",
       "Leadership and mentorship opportunities",
       "Generous learning and conference budget",
@@ -3888,7 +3804,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Diverse portfolio-building client work",
       "Growth into senior design or art direction roles",
       "Design tool subscription support",
@@ -3952,7 +3868,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Hands-on exposure across all HR functions",
       "Growth path into HR generalist and coordinator roles",
       "Supportive team environment",
@@ -4015,7 +3931,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with structured workflows",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Growth into supply chain and logistics coordination",
       "Consistent schedule with clear processes",
       "Supportive team culture",
@@ -4079,7 +3995,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Hands-on experience across IT operations",
       "Certification support (A+, Network+)",
       "Growth into sysadmin or IT ops roles",
@@ -4147,7 +4063,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Dedicated senior mentorship and code reviews",
       "Clear growth path to mid-level developer",
       "Learning budget for courses and conferences",
@@ -4283,7 +4199,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote senior role with flexible hours",
-      "Highly competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Ownership of client mobile products",
       "Growth into mobile lead or principal roles",
       "Learning and conference budget",
@@ -4346,7 +4262,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with structured workflows",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Growth into operations and fulfilment coordination",
       "Consistent daily schedule",
       "Supportive team culture",
@@ -4411,7 +4327,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Exposure to multi-client and multi-country payroll",
       "Growth into payroll manager or finance operations roles",
       "Certification support",
@@ -4477,7 +4393,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Ownership of product quality across clients",
       "Growth into QA lead or SDET roles",
       "Learning budget for testing certifications",
@@ -4541,7 +4457,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Clear growth path into recruiting and HR",
       "Exposure to all hiring functions",
       "Supportive, collaborative team culture",
@@ -4605,7 +4521,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Exposure to diverse industries and projects",
       "Growth into research analyst or operations roles",
       "Mentorship from senior researchers",
@@ -4672,7 +4588,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Ownership of organic growth metrics",
       "Growth into SEO lead or digital marketing manager roles",
       "Training budget for SEO certifications",
@@ -4735,7 +4651,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Flexible part-time schedule",
-      "Work from anywhere with a reliable connection",
+      "Remote role with a reliable connection",
       "Competitive pay per audio hour",
       "Opportunity to grow into full-time operations roles",
       "Consistent weekly workflow",
@@ -4800,7 +4716,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Ownership of end-to-end product design",
       "Growth into senior or lead design roles",
       "Learning budget and design conference support",
@@ -4865,7 +4781,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with flexible hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Creative ownership over client content",
       "Growth into senior editor or creative lead roles",
       "High-performance hardware allowance",
@@ -4935,10 +4851,9 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote, flexible working environment",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Structured onboarding and continuous professional development",
       "Exposure to international clients across diverse industries",
-      "Dedicated SwiftJob People Partner for ongoing support",
       "Performance reviews with clear progression pathways",
     ],
     workingHours: "Full-time, 40 hours per week. Schedules are matched to client time zones — commonly US Eastern, Pacific, or UK/Europe business hours.",
@@ -5006,11 +4921,10 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote, flexible working environment",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Direct exposure to executive-level decision-making",
       "Structured professional development and mentorship",
       "Clear career progression into senior operations or chief-of-staff roles",
-      "Dedicated SwiftJob People Partner for ongoing support",
     ],
     workingHours: "Full-time, 40 hours per week. Hours aligned to the executive's primary time zone (typically US or UK business hours). Occasional flexibility required for urgent matters.",
     hiringProcess: [
@@ -5075,7 +4989,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with schedule aligned to client support hours",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Structured training on client products and support best practices",
       "A supportive team environment with regular coaching and feedback",
       "Career growth into senior support, QA, or team lead roles",
@@ -5148,7 +5062,6 @@ export const JOBS: Job[] = [
       "Competitive base compensation with performance incentives",
       "Structured career progression into senior CSM or team lead roles",
       "Access to ongoing professional development and CS certification programmes",
-      "Dedicated SwiftJob People Partner for support and guidance",
     ],
     workingHours: "Full-time, 40 hours per week. Hours aligned to client's customer time zones — primarily US Eastern or Pacific, or EMEA business hours.",
     hiringProcess: [
@@ -5215,10 +5128,9 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote, structured work environment",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Clear career progression into operations manager or senior coordinator roles",
       "Professional development budget",
-      "Dedicated People Partner for support",
     ],
     workingHours: "Full-time, 40 hours per week. Aligned to client business hours — primarily US or UK/European time zones.",
     hiringProcess: [
@@ -5284,11 +5196,10 @@ export const JOBS: Job[] = [
       "AppFolio or Buildium (for property management)",
     ],
     benefits: [
-      "Fully remote role working with leading real estate professionals",
-      "Competitive monthly compensation",
-      "Exposure to US, UK, and Australian property markets",
+      "Fully remote role supporting real estate clients",
+      "Compensation as stated in this listing",
+      "Aligned to client time zones (mainly US)",
       "Career development into senior coordinator or operations manager roles",
-      "Dedicated People Partner support",
     ],
     workingHours: "Full-time, 40 hours per week. Aligned to client time zone — primarily US Eastern, Pacific, or Mountain Standard Time.",
     hiringProcess: [
@@ -5358,7 +5269,6 @@ export const JOBS: Job[] = [
       "Competitive base compensation with performance-linked incentives",
       "Exposure to diverse B2B industries and sales strategies",
       "Clear career path into senior SDR or account executive roles",
-      "Dedicated People Partner and ongoing coaching",
     ],
     workingHours: "Full-time, 40 hours per week. Aligned to client sales team hours — typically US Eastern or Pacific time.",
     hiringProcess: [
@@ -5561,7 +5471,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with structured project environments",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Exposure to diverse industries and project types",
       "Clear progression into senior coordinator or project manager roles",
       "Professional development support including certifications",
@@ -5630,7 +5540,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote, creatively stimulating role",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Exposure to diverse brand clients",
       "Portfolio-building opportunity",
       "Clear progression into social media manager or content strategist roles",
@@ -5700,7 +5610,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with broad cross-functional exposure",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Structured learning and development in a real marketing environment",
       "Portfolio-building across diverse campaigns and clients",
       "Pathway into specialist roles in content, SEO, email, or digital marketing",
@@ -5770,7 +5680,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote, structured role with consistent monthly deliverables",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Exposure to diverse business clients and industries",
       "Support for professional certifications",
       "Clear career progression into senior bookkeeper or accounting manager roles",
@@ -5840,7 +5750,7 @@ export const JOBS: Job[] = [
     ],
     benefits: [
       "Fully remote role with technically stimulating challenges",
-      "Competitive monthly compensation",
+      "Compensation as stated in this listing",
       "Exposure to modern cloud platforms and B2B software products",
       "Clear career path into senior technical support or solutions engineering",
       "Support for technical certifications",

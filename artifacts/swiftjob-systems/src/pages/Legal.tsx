@@ -40,13 +40,13 @@ function H2({ children }: { children: React.ReactNode }) {
 
 export function PrivacyPolicy() {
   return (
-    <LegalShell title="Privacy Policy" updated="August 2026">
+    <LegalShell title="Privacy Policy" updated="December 2026">
       <p className="legal-p">
-        SwiftJob is a remote-first staffing and business process outsourcing
-        (BPO) company. We help businesses build remote teams, and we help
-        candidates find remote work. This policy explains what information we
-        collect when you use swiftjob.online, why we collect it, and the
-        choices you have.
+        SwiftJob is a remote-first hiring platform for people looking for
+        work. We help candidates find remote work, and we help businesses
+        fill remote roles. This policy explains what information we collect
+        when you use swiftjob.online, why we collect it, and the choices
+        you have.
       </p>
 
       <H2>What we collect</H2>
@@ -86,18 +86,104 @@ export function PrivacyPolicy() {
           device so the referring person and our team know the link reached you.
         </li>
         <li>
+          <strong>Meeting app download page:</strong> each request is recorded
+          with a broad platform category (such as Android, Windows, or another
+          device type), the request time, the routing result, and a country-level
+          location when Cloudflare provides one. This activity record does not
+          contain your account, email address, IP address, precise location, raw
+          browser details, or a persistent device identifier. It records a
+          request only; it cannot confirm that a file finished downloading or
+          that an app was installed. Cloudflare may separately process standard
+          technical logs to operate and protect the service.
+        </li>
+        <li>
           <strong>Essential service data:</strong> standard server logs used to
           keep the site secure and working.
         </li>
       </ul>
 
+      <H2>First-party analytics</H2>
+      <p className="legal-p">
+        When you use this site, your browser may send a small number of
+        analytics events to our own analytics endpoint (
+        <code>/api/analytics/events</code>). These events help us operate the
+        site and understand where visitors drop out of the jobs and
+        application journey so we can improve it.
+      </p>
+      <ul className="legal-ul">
+        <li>
+          <strong>Events we record:</strong> page views (
+          <code>page_view</code>), job views (<code>job_view</code>), job
+          searches (<code>job_search</code>), application starts and
+          submissions (<code>apply_start</code> and{" "}
+          <code>apply_submit</code>), successful sign-ins (
+          <code>login_success</code>), and locale or currency changes (
+          <code>locale_changed</code> and <code>currency_changed</code>). An
+          event may also include the page path, the job involved, and source,
+          medium, or campaign details supplied with the visit.
+        </li>
+        <li>
+          <strong>Session identifier:</strong> we generate a random session
+          identifier and store it in your browser&apos;s{" "}
+          <code>sessionStorage</code> so events in the same visit can be
+          grouped together. It is kept only for that browser session and is
+          not a sign-in credential.
+        </li>
+        <li>
+          <strong>Server-derived details:</strong> our server attaches a
+          country-level location (provided at the network edge by
+          Cloudflare where available) and a broad device category derived
+          from the browser&apos;s user-agent on our server, rather than
+          relying only on details sent by the browser.
+        </li>
+        <li>
+          <strong>Signed-in candidates:</strong> when you are signed in, our
+          server links analytics events to a SHA-256 hash of your email
+          address so your activity can be recognised across visits. Your raw
+          email address is never stored in these analytics records.
+        </li>
+      </ul>
+      <p className="legal-p">
+        We use these events to operate and improve the application funnel —
+        for example, how many visitors view a job, start an application, and
+        submit it. Analytics events are retained for service operation and
+        product improvement; we do not state a separate fixed retention
+        period for them here.
+      </p>
+
+      <H2>Meta Pixel</H2>
+      <p className="legal-p">
+        We may use the Meta Pixel, a measurement technology provided by Meta
+        (Facebook), to understand visits and application journeys. The pixel
+        script loads only when a Meta Pixel identifier has been configured
+        for this site; if none is configured, it does not load and no events
+        are sent to Meta through it. When it does load, it may send standard
+        page and conversion events — such as page views and application
+        submissions — to Meta, which processes them under its own policies.
+        The first-party analytics described above are separate from the Meta
+        Pixel.
+      </p>
+
+      <H2>Locale preference</H2>
+      <p className="legal-p">
+        When you choose a region or language variant (for example English
+        (UK), English (Canada), or English (Ireland)), we remember that
+        choice in <code>localStorage</code> and in a first-party cookie named{" "}
+        <code>sj-locale</code> on this site. The cookie is kept for up to one
+        year (<code>Path=/</code>, <code>SameSite=Lax</code>) and is used only
+        to apply your locale and its display currency and date and number
+        formats on later visits. It is not an advertising cookie. If you
+        clear your browser storage and cookies, we will detect your locale
+        again from your browser settings or use our default.
+      </p>
+
       <H2>What we never do</H2>
       <ul className="legal-ul">
         <li>We never charge you anything to apply, interview, or start.</li>
         <li>
-          We never sell your personal information to anyone, ever. Your details
-          are shared only with the client company considering you for a role,
-          and only at the relevant stage of hiring.
+          We never sell your personal information to anyone, ever. Your
+          application data is shared only with the hiring company for the
+          role you applied for, and only at the relevant stage of hiring.
         </li>
         <li>
           We never install software without your approval. The required
@@ -116,8 +202,46 @@ export function PrivacyPolicy() {
         were referred for, operate your candidate portal, meet our legal and
         payroll obligations when you are hired, and improve the fairness and
         quality of our screening. Our lawful basis is your consent (submitting
-        an application) and our legitimate interest in running a staffing
-        service.
+        an application) and our legitimate interest in running this hiring
+        platform.
+      </p>
+
+      <H2>Email messages</H2>
+      <p className="legal-p">
+        We send email in two separate streams.{" "}
+        <strong>Transactional email</strong> covers messages needed to run
+        the service you asked for — sign-in links, application confirmations
+        and status updates, and technical-check messages.{" "}
+        <strong>Outreach email</strong> covers optional invitations and
+        other outreach, including referral invitations.
+      </p>
+      <ul className="legal-ul">
+        <li>
+          <strong>Outreach choices:</strong> every outreach message carries
+          an unsubscribe link, and our mail provider headers support
+          one-click unsubscribe where your mailbox offers it. If you
+          unsubscribe, we suppress your address from optional outreach.
+        </li>
+        <li>
+          <strong>Transactional email:</strong> messages needed for an
+          application or account you have requested (such as sign-in links
+          and application status updates) are not marketing, so they do not
+          carry the outreach unsubscribe. You can still ask us to close your
+          application or delete your data — see &ldquo;Your rights&rdquo;
+          below.
+        </li>
+      </ul>
+      <p className="legal-p">
+        For recipients in Canada, we send commercial outreach electronic
+        messages only where we have the consent required by Canada&apos;s
+        Anti-Spam Legislation (CASL) — express consent, or implied consent
+        where CASL permits it — and each such message identifies SwiftJob
+        and offers an unsubscribe mechanism. For recipients in the United
+        Kingdom and the European Economic Area, we send outreach only where
+        we have a lawful basis under UK/EU data protection law (including
+        the UK GDPR and EU GDPR) and the applicable ePrivacy rules,
+        including the UK Privacy and Electronic Communications Regulations
+        (PECR), and you may unsubscribe or object at any time.
       </p>
 
       <H2>How long we keep it</H2>
@@ -128,6 +252,14 @@ export function PrivacyPolicy() {
         time by emailing <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
         .
       </p>
+      <p className="legal-p">
+        Email delivery events (such as sent, delivered, bounced, and
+        complained notifications from our email provider) are kept for up to
+        90 days, after which older records are deleted. As described above,
+        first-party analytics events are retained for service operation and
+        product improvement without a separate fixed period stated here, and
+        your locale cookie lasts up to one year.
+      </p>
 
       <H2>Your rights</H2>
       <p className="legal-p">
@@ -136,6 +268,12 @@ export function PrivacyPolicy() {
         <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> — no forms, no
         hoops. If you are in the EU/UK, you also have the right to complain to
         your local data protection authority.
+      </p>
+      <p className="legal-p">
+        These rights also apply to your analytics and locale-preference data.
+        To exercise them, or to withdraw consent or object to outreach or
+        analytics processing, email{" "}
+        <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
       </p>
 
       <H2>Security</H2>
@@ -150,7 +288,7 @@ export function PrivacyPolicy() {
 
 export function TermsOfService() {
   return (
-    <LegalShell title="Terms of Service" updated="August 2026">
+    <LegalShell title="Terms of Service" updated="December 2026">
       <p className="legal-p">
         These terms govern your use of swiftjob.online — including
         browsing roles, applying, being referred, completing required checks, and
@@ -162,7 +300,7 @@ export function TermsOfService() {
         You must be legally able to work the hours the role requires and be at
         least 18 years old to apply. All current roles are fully remote; you are
         responsible for having a suitable computer and internet connection,
-        which our optional setup checks help confirm.
+        which our required technology check confirms before you start.
       </p>
 
       <H2>2. Applications are free — always</H2>

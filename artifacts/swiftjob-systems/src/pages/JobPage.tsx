@@ -18,10 +18,12 @@ import {
   X,
 } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
-import { fetchJobBySlug } from "@/lib/jobsApi";
+import { fetchJobs, fetchJobBySlug } from "@/lib/jobsApi";
 import type { Job } from "@/data/jobs";
 import { parseDateOnly } from "@/lib/utils";
 import { applicationQuestionsForJob } from "@/lib/applicationQuestions";
+import { trackClientEvent } from "@/lib/tracking";
+import { jobPostingJsonLd } from "@/lib/structuredData";
 
 const TIMEZONES = [
   "UTC-12:00",
@@ -196,6 +198,7 @@ export function JobPage() {
   const [location, setLocation] = useLocation();
   const slug = location.replace("/careers/", "").replace(/\/$/, "");
   const [job, setJob] = useState<Job | null>(null);
+  const [relatedJobs, setRelatedJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
@@ -221,6 +224,8 @@ export function JobPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
   const submissionKeyRef = useRef<string | null>(null);
+  const jobViewTrackedSlugRef = useRef<string | null>(null);
+  const applyStartedRef = useRef(false);
   const roleQuestions = job
     ? applicationQuestionsForJob(job.slug, job.title, job.applicationQuestions)
     : [];
@@ -249,6 +254,35 @@ export function JobPage() {
       cancelled = true;
     };
   }, [slug]);
+
+  // Related roles: up to three other jobs in the same department.
+  // The section is hidden when fewer than one related job is available.
+  useEffect(() => {
+    if (!job) {
+      setRelatedJobs([]);
+      return;
+    }
+    let cancelled = false;
+    fetchJobs()
+      .then((allJobs) => {
+        if (cancelled) return;
+        setRelatedJobs(
+          allJobs
+            .filter(
+              (candidate) =>
+                candidate.slug !== job.slug &&
+                candidate.department === job.department,
+            )
+            .slice(0, 3),
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setRelatedJobs([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [job]);
 
   useEffect(() => {
     const token = localStorage.getItem("candidate_token");
@@ -315,6 +349,98 @@ export function JobPage() {
       cancelled = true;
     };
   }, [slug]);
+
+  useEffect(() => {
+    applyStartedRef.current = false;
+  }, [slug]);
+
+  // JobPosting JSON-LD plus one job_view per loaded slug. The fetch
+  // effect above resets job to null on slug change, so this cleanup
+  // removes the script on unmount and on slug change.
+  useEffect(() => {
+    if (!job) return;
+    if (jobViewTrackedSlugRef.current !== job.slug) {
+      jobViewTrackedSlugRef.current = job.slug;
+      trackClientEvent("job_view", { jobSlug: job.slug });
+    }
+    const data = jobPostingJsonLd(job);
+    if (!data) return;
+    document.getElementById("jobposting-jsonld")?.remove();
+    const script = document.createElement("script");
+    script.id = "jobposting-jsonld";
+    script.type = "application/ld+json";
+    script.textContent = JSON.stringify(data).replace(/</g, "\\u003c");
+    document.head.appendChild(script);
+    return () => {
+      script.remove();
+    };
+  }, [job]);
+
+  // BreadcrumbList JSON-LD (Home > Careers > job title), injected
+  // alongside the JobPosting script above. The fetch effect resets
+  // job to null on slug change, so this cleanup removes the script
+  // on unmount and on slug change. URLs are canonical (no ?ref=).
+  useEffect(() => {
+    if (!job) return;
+    const siteBase = "https://swiftjob.online";
+    const data = {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        {
+          "@type": "ListItem",
+          position: 1,
+          name: "Home",
+          item: `${siteBase}/`,
+        },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: "Careers",
+          item: `${siteBase}/careers`,
+        },
+        {
+          "@type": "ListItem",
+          position: 3,
+          name: job.title,
+          item: `${siteBase}/careers/${encodeURIComponent(job.slug)}`,
+        },
+      ],
+    };
+    document.getElementById("job-breadcrumb-jsonld")?.remove();
+    const script = document.createElement("script");
+    script.id = "job-breadcrumb-jsonld";
+    script.type = "application/ld+json";
+    script.textContent = JSON.stringify(data).replace(/</g, "\\u003c");
+    document.head.appendChild(script);
+    return () => {
+      script.remove();
+    };
+  }, [job]);
+
+  // Dead slug (fetch settled, no job): this is a soft-404, so force
+  // `noindex, follow` instead of SiteLayout's path-based `index, follow`
+  // for /careers/<slug>. This parent effect runs after SiteLayout's
+  // (child) location effect and re-asserts on slug/location changes
+  // while the dead branch is shown. No restore on cleanup when the meta
+  // pre-existed: the next SiteLayout mount/location effect resets it;
+  // only an element created here is restored to `index, follow`.
+  useEffect(() => {
+    if (loading || job) return;
+    const existing = document.querySelector('meta[name="robots"]');
+    const created = !existing;
+    const robots = existing ?? document.createElement("meta");
+    if (created) {
+      robots.setAttribute("name", "robots");
+      document.head.appendChild(robots);
+    }
+    robots.setAttribute("content", "noindex, follow");
+    return () => {
+      if (created) {
+        robots.setAttribute("content", "index, follow");
+      }
+    };
+  }, [loading, job, slug, location]);
 
   if (loading) {
     return (
@@ -498,8 +624,28 @@ export function JobPage() {
     }
   };
 
-  const scrollToForm = () => {
+  // Apply CTAs are #apply anchors (deep-linkable, form id="apply" below);
+  // a plain click keeps the existing smooth scroll, while modified clicks
+  // (new tab/window) follow the anchor natively.
+  const scrollToForm = (event?: React.MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event &&
+      (event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        event.button !== 0)
+    ) {
+      return;
+    }
+    event?.preventDefault();
     formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const handleApplyFormFocusCapture = () => {
+    if (applyStartedRef.current) return;
+    applyStartedRef.current = true;
+    trackClientEvent("apply_start", { jobSlug: job.slug });
   };
 
   return (
@@ -508,15 +654,36 @@ export function JobPage() {
       description={job.summary}
     >
       {/* Breadcrumb */}
-      <div className="job-breadcrumb">
+      <nav className="job-breadcrumb" aria-label="Breadcrumb">
         <div className="container">
-          <Link href="/">Home</Link>
-          <ChevronRight size={14} />
-          <Link href="/careers">Careers</Link>
-          <ChevronRight size={14} />
-          <span>{job.title}</span>
+          <ol
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              listStyle: "none",
+              margin: 0,
+              padding: 0,
+            }}
+          >
+            <li>
+              <Link href="/">Home</Link>
+            </li>
+            <li aria-hidden="true">
+              <ChevronRight size={14} />
+            </li>
+            <li>
+              <Link href="/careers">Careers</Link>
+            </li>
+            <li aria-hidden="true">
+              <ChevronRight size={14} />
+            </li>
+            <li>
+              <span aria-current="page">{job.title}</span>
+            </li>
+          </ol>
         </div>
-      </div>
+      </nav>
 
       {/* Job Header */}
       <div className="job-header section-dark">
@@ -549,9 +716,9 @@ export function JobPage() {
               </div>
             </div>
             <div className="job-header-actions">
-              <button className="button button-mint" onClick={scrollToForm}>
+              <a href="#apply" className="button button-mint" onClick={scrollToForm}>
                 Apply now <ArrowUpRight size={17} />
-              </button>
+              </a>
               <Link
                 href="/careers"
                 className="text-link light-link"
@@ -704,18 +871,37 @@ export function JobPage() {
                 </div>
               </section>
 
+              {/* Related Jobs */}
+              {relatedJobs.length > 0 && (
+                <section
+                  className="job-section"
+                  aria-labelledby="related-jobs-heading"
+                >
+                  <h2 id="related-jobs-heading">Related roles</h2>
+                  <ul className="job-list">
+                    {relatedJobs.map((relatedJob) => (
+                      <li key={relatedJob.slug}>
+                        <Link href={`/careers/${relatedJob.slug}`}>
+                          {relatedJob.title}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+
               {/* Equal Opportunity */}
               <section className="job-section job-section-eoe">
                 <h2>Equal opportunity</h2>
                 <p>
-                  SwiftJob is an equal opportunity employer. We celebrate
-                  diversity and are committed to creating an inclusive
-                  environment for all employees and contractors. All hiring
-                  decisions are made on the basis of qualifications, merit, and
-                  business needs. We do not discriminate on the basis of race,
-                  colour, religion, gender identity, sexual orientation,
-                  national origin, disability, age, or any other characteristic
-                  protected by applicable law.
+                  SwiftJob is a hiring platform, not the employer for every
+                  role listed here. We support equal opportunity in the
+                  hiring process and do not discriminate on the basis of
+                  race, colour, religion, gender identity, sexual
+                  orientation, national origin, disability, age, or any
+                  other characteristic protected by applicable law. Hiring
+                  decisions for each role should be made on the basis of
+                  qualifications, merit, and business needs.
                 </p>
               </section>
             </div>
@@ -757,12 +943,13 @@ export function JobPage() {
                     </span>
                   </div>
                 </div>
-                <button
+                <a
+                  href="#apply"
                   className="button button-blue sidebar-apply-btn"
                   onClick={scrollToForm}
                 >
                   Apply for this role <ArrowUpRight size={15} />
-                </button>
+                </a>
                 <Link href="/careers" className="sidebar-back">
                   <ArrowLeft size={13} /> All open positions
                 </Link>
@@ -786,6 +973,7 @@ export function JobPage() {
 
             <form
               onSubmit={handleSubmit}
+              onFocusCapture={handleApplyFormFocusCapture}
               noValidate
               className="application-form"
             >
@@ -1280,9 +1468,10 @@ export function JobPage() {
                   )}
                 </button>
                 <p className="app-privacy-note">
-                  Your information is handled securely and used solely for
-                  recruitment purposes. We do not share your data with third
-                  parties without your consent.
+                  Your information is used to assess your application for
+                  this role. It is shared only with the company considering
+                  you for the role, and only at the relevant stage of
+                  hiring. See our privacy policy for details.
                 </p>
               </div>
             </form>

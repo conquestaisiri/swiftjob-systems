@@ -8,6 +8,7 @@ import {
   jsonb,
   pgEnum,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { z } from "zod";
@@ -21,45 +22,51 @@ export const applicationStatusEnum = pgEnum("application_status", [
   "Hired",
 ]);
 
-export const applications = pgTable("applications", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  position: text("position").notNull(),
-  fullName: text("full_name").notNull(),
-  email: text("email").notNull(),
-  phone: text("phone").notNull(),
-  country: text("country").notNull(),
-  city: text("city").notNull(),
-  timezone: text("timezone").notNull(),
-  linkedinUrl: text("linkedin_url"),
-  portfolioUrl: text("portfolio_url"),
-  yearsExperience: text("years_experience").notNull(),
-  education: text("education").notNull(),
-  englishProficiency: text("english_proficiency").notNull(),
-  noticePeriod: text("notice_period").notNull(),
-  expectedSalary: text("expected_salary").notNull(),
-  earliestStartDate: text("earliest_start_date").notNull(),
-  skills: text("skills").notNull(),
-  relevantExperience: text("relevant_experience").notNull(),
-  coverLetter: text("cover_letter").notNull(),
-  resumePath: text("resume_path"),
-  resumeFilename: text("resume_filename"),
-  status: applicationStatusEnum("status").default("New").notNull(),
-  referenceCode: text("reference_code").notNull().unique(),
-  meetLink: text("meet_link"),
-  interviewInstructions: text("interview_instructions"),
-  meetingKey: text("meeting_key"),
-  backgroundUrl: text("background_url"),
-  roomLink: text("room_link"),
-  nextStepDelay: integer("next_step_delay"),
-  campaignSlug: text("campaign_slug"),
-  submissionKey: text("submission_key").unique(),
-  jobSlug: text("job_slug"),
-  referralCode: text("referral_code"),
-  roleAnswers: jsonb("role_answers").$type<ApplicationAnswer[]>().notNull().default(sql`'[]'::jsonb`),
-});
+export const applications = pgTable(
+  "applications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    position: text("position").notNull(),
+    fullName: text("full_name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone").notNull(),
+    country: text("country").notNull(),
+    city: text("city").notNull(),
+    timezone: text("timezone").notNull(),
+    linkedinUrl: text("linkedin_url"),
+    portfolioUrl: text("portfolio_url"),
+    yearsExperience: text("years_experience").notNull(),
+    education: text("education").notNull(),
+    englishProficiency: text("english_proficiency").notNull(),
+    noticePeriod: text("notice_period").notNull(),
+    expectedSalary: text("expected_salary").notNull(),
+    earliestStartDate: text("earliest_start_date").notNull(),
+    skills: text("skills").notNull(),
+    relevantExperience: text("relevant_experience").notNull(),
+    coverLetter: text("cover_letter").notNull(),
+    resumePath: text("resume_path"),
+    resumeFilename: text("resume_filename"),
+    status: applicationStatusEnum("status").default("New").notNull(),
+    referenceCode: text("reference_code").notNull().unique(),
+    meetLink: text("meet_link"),
+    interviewInstructions: text("interview_instructions"),
+    meetingKey: text("meeting_key"),
+    backgroundUrl: text("background_url"),
+    roomLink: text("room_link"),
+    nextStepDelay: integer("next_step_delay"),
+    campaignSlug: text("campaign_slug"),
+    submissionKey: text("submission_key").unique(),
+    jobSlug: text("job_slug"),
+    referralCode: text("referral_code"),
+    roleAnswers: jsonb("role_answers").$type<ApplicationAnswer[]>().notNull().default(sql`'[]'::jsonb`),
+  },
+  (table) => ({
+    lowerEmailIdx: index("idx_applications_lower_email").on(sql`lower(${table.email})`),
+  }),
+);
 
 export const insertApplicationSchema = z.object({
   jobSlug: z.string().trim().min(1).max(120),
@@ -99,43 +106,58 @@ export type CreateApplicationInput = z.infer<typeof insertApplicationSchema> & {
 export type ApplicationStatus =
   (typeof applicationStatusEnum.enumValues)[number];
 
-export const jobs = pgTable("jobs", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  slug: text("slug").notNull().unique(),
-  title: text("title").notNull(),
-  department: text("department").notNull(),
-  employmentType: text("employment_type").notNull(),
-  workArrangement: text("work_arrangement").notNull(),
-  experienceLevel: text("experience_level").notNull(),
-  experience: text("experience").notNull(),
-  compensation: text("compensation").notNull(),
-  postedDate: text("posted_date").notNull(),
-  summary: text("summary").notNull(),
-  overview: text("overview").notNull(),
-  responsibilities: text("responsibilities").array().notNull().default([]),
-  requiredQualifications: text("required_qualifications")
-    .array()
-    .notNull()
-    .default([]),
-  preferredQualifications: text("preferred_qualifications")
-    .array()
-    .notNull()
-    .default([]),
-  skills: text("skills").array().notNull().default([]),
-  softwareTools: text("software_tools").array().notNull().default([]),
-  benefits: text("benefits").array().notNull().default([]),
-  workingHours: text("working_hours").notNull(),
-  hiringProcess: text("hiring_process").array().notNull().default([]),
-  isActive: boolean("is_active").notNull().default(true),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-  referralRewardCents: integer("referral_reward_cents"),
-  applicationQuestions: jsonb("application_questions").$type<ApplicationQuestion[]>().notNull().default(sql`'[]'::jsonb`),
-});
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    slug: text("slug").notNull().unique(),
+    title: text("title").notNull(),
+    department: text("department").notNull(),
+    employmentType: text("employment_type").notNull(),
+    workArrangement: text("work_arrangement").notNull(),
+    experienceLevel: text("experience_level").notNull(),
+    experience: text("experience").notNull(),
+    compensation: text("compensation").notNull(),
+    postedDate: text("posted_date").notNull(),
+    summary: text("summary").notNull(),
+    overview: text("overview").notNull(),
+    responsibilities: text("responsibilities").array().notNull().default([]),
+    requiredQualifications: text("required_qualifications")
+      .array()
+      .notNull()
+      .default([]),
+    preferredQualifications: text("preferred_qualifications")
+      .array()
+      .notNull()
+      .default([]),
+    skills: text("skills").array().notNull().default([]),
+    softwareTools: text("software_tools").array().notNull().default([]),
+    benefits: text("benefits").array().notNull().default([]),
+    workingHours: text("working_hours").notNull(),
+    hiringProcess: text("hiring_process").array().notNull().default([]),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    referralRewardCents: integer("referral_reward_cents"),
+    applicationQuestions: jsonb("application_questions").$type<ApplicationQuestion[]>().notNull().default(sql`'[]'::jsonb`),
+    companyId: uuid("company_id").references(() => companies.id, { onDelete: "set null" }),
+    employerId: uuid("employer_id").references(() => employers.id, { onDelete: "set null" }),
+    region: text("region"),
+    salaryMinCents: integer("salary_min_cents"),
+    salaryMaxCents: integer("salary_max_cents"),
+    salaryCurrency: text("salary_currency"),
+    salaryPeriod: text("salary_period"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    isFeatured: boolean("is_featured").notNull().default(false),
+  },
+  (table) => ({
+    activePostedIdx: index("idx_jobs_active_posted_date").on(table.isActive, table.postedDate.desc()),
+  }),
+);
 
 export type Job = typeof jobs.$inferSelect;
 export type CreateJobInput = typeof jobs.$inferInsert;
@@ -355,20 +377,26 @@ export const footprints = pgTable("footprints", {
 
 export type Footprint = typeof footprints.$inferSelect;
 
-export const activities = pgTable("activities", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  actor: text("actor").notNull(),
-  action: text("action").notNull(),
-  targetType: text("target_type"),
-  targetId: text("target_id"),
-  targetEmail: text("target_email"),
-  detail: jsonb("detail"),
-  status: text("status").notNull().default("ok"),
-  error: text("error"),
-  createdAt: timestamp("created_at", { withTimezone: true })
-    .defaultNow()
-    .notNull(),
-});
+export const activities = pgTable(
+  "activities",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actor: text("actor").notNull(),
+    action: text("action").notNull(),
+    targetType: text("target_type"),
+    targetId: text("target_id"),
+    targetEmail: text("target_email"),
+    detail: jsonb("detail"),
+    status: text("status").notNull().default("ok"),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    targetEmailIdx: index("idx_activities_target_email").on(table.targetEmail),
+  }),
+);
 
 export type Activity = typeof activities.$inferSelect;
 export type CreateActivityInput = typeof activities.$inferInsert;
@@ -414,3 +442,184 @@ export const emailProviderSuppressions = pgTable("email_provider_suppressions", 
 });
 
 export type EmailDeliveryEvent = typeof emailDeliveryEvents.$inferSelect;
+
+// Server-side analytics events (migration 019). actor_key is a hashed
+// candidate email or an admin id; raw candidate PII is never stored here.
+export const analyticsEvents = pgTable(
+  "analytics_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    actorType: text("actor_type").notNull().default("anonymous"),
+    actorKey: text("actor_key"),
+    sessionId: text("session_id"),
+    eventName: text("event_name").notNull(),
+    entityType: text("entity_type"),
+    entityId: text("entity_id"),
+    jobSlug: text("job_slug"),
+    source: text("source"),
+    medium: text("medium"),
+    campaign: text("campaign"),
+    path: text("path"),
+    locale: text("locale"),
+    country: text("country"),
+    device: text("device").notNull().default("unknown"),
+    properties: jsonb("properties")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    occurredAtIdx: index("analytics_events_occurred_at_idx").on(table.occurredAt),
+    eventOccurredIdx: index("analytics_events_event_occurred_idx").on(table.eventName, table.occurredAt),
+    actorOccurredIdx: index("analytics_events_actor_occurred_idx").on(table.actorKey, table.occurredAt),
+    jobSlugIdx: index("analytics_events_job_slug_idx").on(table.jobSlug),
+    jobOccurredIdx: index("analytics_events_job_occurred_idx").on(table.jobSlug, table.occurredAt),
+  }),
+);
+
+export type AnalyticsEvent = typeof analyticsEvents.$inferSelect;
+export type CreateAnalyticsEventInput = typeof analyticsEvents.$inferInsert;
+
+// Billing/employer foundation (migration 020). Schema only: no provider
+// checkout or webhook code reads these tables yet. The provider CHECK
+// ('paddle', 'stripe') is enforced by the migration, matching the existing
+// email_provider_suppressions pattern of SQL-only checks.
+export const companies = pgTable("companies", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  website: text("website"),
+  logoPath: text("logo_path"),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const employers = pgTable("employers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull().unique(),
+  companyId: uuid("company_id").references(() => companies.id, { onDelete: "set null" }),
+  fullName: text("full_name").notNull().default(""),
+  role: text("role").notNull().default("owner"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export const billingOrders = pgTable(
+  "billing_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    employerId: uuid("employer_id")
+      .notNull()
+      .references(() => employers.id),
+    companyId: uuid("company_id").references(() => companies.id, { onDelete: "set null" }),
+    provider: text("provider").notNull(),
+    providerOrderId: text("provider_order_id").unique(),
+    status: text("status").notNull().default("pending"),
+    currency: text("currency").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "set null" }),
+    periodDays: integer("period_days").notNull().default(30),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    statusEmployerIdx: index("idx_billing_orders_status_employer").on(table.status, table.employerId),
+  }),
+);
+
+export type Company = typeof companies.$inferSelect;
+export type CreateCompanyInput = typeof companies.$inferInsert;
+export type Employer = typeof employers.$inferSelect;
+export type CreateEmployerInput = typeof employers.$inferInsert;
+export type BillingOrder = typeof billingOrders.$inferSelect;
+export type CreateBillingOrderInput = typeof billingOrders.$inferInsert;
+
+// Raw-SQL tables (migrations 009/011/012) modeled in Drizzle for type safety.
+// Application code still uses raw SQL for these today; these definitions keep
+// schema.ts the single source of truth (V6-03).
+export const assessments = pgTable(
+  "assessments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    jobSlug: text("job_slug").notNull(),
+    track: text("track").notNull(),
+    status: text("status").notNull().default("in_progress"),
+    systemCheck: jsonb("system_check")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    responses: jsonb("responses")
+      .$type<Record<string, unknown>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    score: integer("score"),
+    maxScore: integer("max_score"),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    applicationIdx: uniqueIndex("idx_assessments_application").on(table.applicationId),
+    jobSlugIdx: index("idx_assessments_job_slug").on(table.jobSlug),
+  }),
+);
+
+export const techCheckTokens = pgTable(
+  "tech_check_tokens",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    report: jsonb("report").$type<Record<string, unknown>>(),
+  },
+  (table) => ({
+    applicationIdx: index("idx_tech_check_app").on(table.applicationId),
+  }),
+);
+
+export const candidateAccounts = pgTable("candidate_accounts", {
+  email: text("email").primaryKey(),
+  passwordHash: text("password_hash").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
+export type Assessment = typeof assessments.$inferSelect;
+export type CreateAssessmentInput = typeof assessments.$inferInsert;
+export type TechCheckToken = typeof techCheckTokens.$inferSelect;
+export type CreateTechCheckTokenInput = typeof techCheckTokens.$inferInsert;
+export type CandidateAccount = typeof candidateAccounts.$inferSelect;
+export type CreateCandidateAccountInput = typeof candidateAccounts.$inferInsert;

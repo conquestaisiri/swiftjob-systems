@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
 import { useTurnstile } from "@/lib/turnstile";
+import { trackClientEvent } from "@/lib/tracking";
 
 type Mode = "magic" | "password";
 
@@ -92,6 +93,9 @@ export function CandidateLogin() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Sign-in failed");
       localStorage.setItem("candidate_token", data.token);
+      trackClientEvent("login_success", {
+        properties: { method: "password" },
+      });
       setLocation("/candidate/applications");
     } catch (err) {
       setState("error");
@@ -166,24 +170,51 @@ export function CandidateLogin() {
           </div>
 
           {state === "success" && mode === "magic" ? (
-            <div className="auth-success">
+            <div className="auth-success" role="status" aria-live="polite">
               <div className="success-icon">
                 <CheckCircle size={48} strokeWidth={1.5} />
               </div>
               <h2>Check your inbox</h2>
               <p>{message}</p>
               <p className="auth-hint">
-                The link expires in 15 minutes. If you don&apos;t see it, check
-                your spam folder.
+                The link expires in 15 minutes and can only be used once. If
+                you don&apos;t see it within a few minutes, check your spam,
+                junk and promotions folders — it is sent to {email.trim()}.
               </p>
+              <p className="auth-hint">
+                Still nothing? Request a new link and we&apos;ll send a fresh
+                one to that address.
+              </p>
+              <div className="error-actions">
+                {/* Plain anchor (not wouter Link): a full reload remounts the
+                    form and security check, so a resend works cleanly. */}
+                <a
+                  href={`/login?email=${encodeURIComponent(email.trim())}`}
+                  className="button button-outline"
+                >
+                  Request a new link <ArrowUpRight size={16} />
+                </a>
+              </div>
             </div>
           ) : mode === "magic" ? (
-            <form onSubmit={handleMagic} className="auth-form" noValidate>
+            <form
+              onSubmit={handleMagic}
+              className="auth-form"
+              noValidate
+              aria-busy={state === "submitting"}
+            >
               {state === "error" && (
-                <div className="auth-error" role="alert">
+                <div className="auth-error" role="alert" aria-live="assertive">
                   <AlertCircle size={18} />
                   <span>{message}</span>
                 </div>
+              )}
+              {state === "error" && (
+                <p className="auth-hint">
+                  Check the email address and try again. If a link you already
+                  received has expired or been used, submitting this form
+                  requests a fresh one.
+                </p>
               )}
 
               <div className="form-field">
@@ -221,8 +252,8 @@ export function CandidateLogin() {
               >
                 {state === "submitting" ? (
                   <>
-                    <Loader2 size={18} className="spin" />
-                    Sending…
+                    <Loader2 size={18} className="spin" aria-hidden="true" />
+                    Sending your sign-in link…
                   </>
                 ) : (
                   <>
@@ -239,9 +270,14 @@ export function CandidateLogin() {
               </p>
             </form>
           ) : (
-            <form onSubmit={handlePassword} className="auth-form" noValidate>
+            <form
+              onSubmit={handlePassword}
+              className="auth-form"
+              noValidate
+              aria-busy={state === "submitting"}
+            >
               {state === "error" && (
-                <div className="auth-error" role="alert">
+                <div className="auth-error" role="alert" aria-live="assertive">
                   <AlertCircle size={18} />
                   <span>{message}</span>
                 </div>
@@ -291,8 +327,8 @@ export function CandidateLogin() {
               >
                 {state === "submitting" ? (
                   <>
-                    <Loader2 size={18} className="spin" />
-                    Signing in…
+                    <Loader2 size={18} className="spin" aria-hidden="true" />
+                    Signing you in…
                   </>
                 ) : (
                   <>

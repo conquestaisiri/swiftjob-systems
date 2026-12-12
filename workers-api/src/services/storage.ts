@@ -56,18 +56,18 @@ export const storageService = {
     return { valid: true };
   },
 
-  generateKey(originalName: string): string {
+  generateKey(originalName: string, prefix = "resumes/"): string {
     const ext = getExtension(originalName);
-    return `resumes/${Date.now()}-${randomSuffix()}${ext}`;
+    return `${prefix}${Date.now()}-${randomSuffix()}${ext}`;
   },
 
-  async upload(file: { buffer: ArrayBuffer; originalname: string; mimetype: string; size: number }): Promise<UploadResult> {
+  async upload(file: { buffer: ArrayBuffer; originalname: string; mimetype: string; size: number }, keyPrefix = "resumes/"): Promise<UploadResult> {
     const validation = this.validateFile(file);
     if (!validation.valid) {
       throw new Error(validation.error);
     }
 
-    const key = this.generateKey(file.originalname);
+    const key = this.generateKey(file.originalname, keyPrefix);
     const bucket = getEnv().R2_BUCKET;
 
     await bucket.put(key, file.buffer, {
@@ -84,7 +84,7 @@ export const storageService = {
     };
   },
 
-  async duplicate(key: string, originalName?: string | null): Promise<UploadResult> {
+  async duplicate(key: string, originalName?: string | null, keyPrefix = "resumes/"): Promise<UploadResult> {
     if (!/^resumes\/[A-Za-z0-9._() -]+$/.test(key) || key.includes("..")) {
       throw new Error("The saved resume reference is invalid.");
     }
@@ -114,7 +114,18 @@ export const storageService = {
     if (!validation.valid) {
       throw new Error(validation.error ?? "The saved resume could not be verified.");
     }
-    return this.upload(file);
+    return this.upload(file, keyPrefix);
+  },
+
+  /**
+   * Copy-on-seed for a candidate profile's saved CV. Returns a profile-owned
+   * copy under a distinct key, so deleting the source application (which
+   * deletes its own resume object) can never break the profile's saved CV.
+   * The caller must store the returned key on the profile instead of the
+   * source application's path.
+   */
+  async duplicateForProfile(key: string, originalName?: string | null): Promise<UploadResult> {
+    return this.duplicate(key, originalName, "resumes/profile-");
   },
 
   async delete(key: string): Promise<void> {

@@ -1,7 +1,8 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "wouter";
 import { Loader2, CheckCircle, AlertCircle, ArrowUpRight } from "lucide-react";
 import { SiteLayout } from "@/components/site/SiteLayout";
+import { trackClientEvent } from "@/lib/tracking";
 
 export function CandidateVerify() {
   const [searchParams] = useSearchParams();
@@ -12,6 +13,9 @@ export function CandidateVerify() {
   );
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
+  // One-use magic links must only be redeemed (and tracked) once, even if
+  // React runs this effect twice in development (StrictMode double-invoke).
+  const attemptedTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!token) {
@@ -19,6 +23,11 @@ export function CandidateVerify() {
       setMessage("Invalid or missing sign-in link. Please request a new one.");
       return;
     }
+
+    if (attemptedTokenRef.current === token) {
+      return;
+    }
+    attemptedTokenRef.current = token;
 
     const verify = async () => {
       try {
@@ -33,6 +42,9 @@ export function CandidateVerify() {
 
         // Store the token in localStorage for subsequent API calls
         localStorage.setItem("candidate_token", data.token);
+        trackClientEvent("login_success", {
+          properties: { method: "magic_link" },
+        });
         setEmail(data.email);
         setState("success");
         setMessage("Your email is verified. Redirecting to your applications...");
@@ -66,10 +78,18 @@ export function CandidateVerify() {
                 className="candidate-logo"
               />
             </div>
-            <div className="auth-verifying">
-              <Loader2 size={48} className="spin" />
+            <div
+              className="auth-verifying"
+              role="status"
+              aria-live="polite"
+              aria-busy="true"
+            >
+              <Loader2 size={48} className="spin" aria-hidden="true" />
               <h2>Verifying your sign-in link…</h2>
-              <p>Please wait while we securely sign you in.</p>
+              <p>
+                Please wait while we securely sign you in. This usually takes
+                a few seconds — please keep this tab open.
+              </p>
             </div>
           </div>
         </div>
@@ -89,7 +109,7 @@ export function CandidateVerify() {
                 className="candidate-logo"
               />
             </div>
-            <div className="auth-success">
+            <div className="auth-success" role="status" aria-live="polite">
               <div className="success-icon">
                 <CheckCircle size={48} strokeWidth={1.5} />
               </div>
@@ -109,6 +129,8 @@ export function CandidateVerify() {
     );
   }
 
+  const isExpiredOrInvalidLink = /expired|invalid|missing/i.test(message);
+
   return (
     <SiteLayout title="Sign In Failed — SwiftJob">
       <div className="auth-shell">
@@ -120,12 +142,22 @@ export function CandidateVerify() {
               className="candidate-logo"
             />
           </div>
-          <div className="auth-error-state">
+          <div className="auth-error-state" role="alert">
             <div className="error-icon">
               <AlertCircle size={48} strokeWidth={1.5} />
             </div>
-            <h2>Unable to sign in</h2>
+            <h2>
+              {isExpiredOrInvalidLink
+                ? "This sign-in link has expired or is invalid"
+                : "Unable to sign in"}
+            </h2>
             <p>{message}</p>
+            <p>
+              Sign-in links can only be used once and expire after 15 minutes.
+              If this one has already been used or has expired, request a
+              fresh link — then check your spam, junk and promotions folders
+              for the new email.
+            </p>
             <div className="error-actions">
               <Link href="/login" className="button button-blue">
                 Request a new link <ArrowUpRight size={16} />

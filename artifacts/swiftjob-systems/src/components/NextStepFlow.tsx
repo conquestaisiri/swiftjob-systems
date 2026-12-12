@@ -42,8 +42,13 @@ interface NextStepFlowProps {
   /** Called when the room link is revealed (after the wait). */
   onRevealed?: () => void;
   /** Fetch the room link only when it is time to reveal it. When provided the
-   *  config's roomLink is treated as a placeholder and never trusted up front. */
-  fetchRoomLink?: () => Promise<string>;
+   *  config's roomLink is treated as a placeholder and never trusted up front.
+   *  Implementations may call `reportRetryAfter` with the server's 425
+   *  retry delay (seconds) while they wait and retry internally, so the UI
+   *  can show a "Room opens in Ns" countdown instead of a frozen wait. */
+  fetchRoomLink?: (
+    reportRetryAfter?: (retryAfterSeconds: number) => void,
+  ) => Promise<string>;
 }
 
 export function NextStepFlow({
@@ -61,11 +66,35 @@ export function NextStepFlow({
   const [copied, setCopied] = useState(false);
   const [roomLink, setRoomLink] = useState(config.roomLink || "");
   const [retrying, setRetrying] = useState(false);
+  const [retryAfterSeconds, setRetryAfterSeconds] = useState<number | null>(
+    null,
+  );
   const revealedRef = useRef(false);
   const fetchedRef = useRef(false);
 
   const delay = Math.max(1, config.delaySeconds || 12);
   const hasRoom = Boolean(config.roomLink || fetchRoomLink);
+
+  // Called by fetchRoomLink implementations while they honour a server 425
+  // retry delay internally; drives the "Room opens in Ns" countdown.
+  const reportRetryAfter = (seconds: number) => {
+    if (Number.isFinite(seconds) && seconds > 0) {
+      setRetryAfterSeconds(Math.ceil(seconds));
+    }
+  };
+
+  // Tick the retry countdown down while a reveal retry is pending.
+  useEffect(() => {
+    if (retryAfterSeconds === null || retryAfterSeconds <= 0) return;
+    const timer = window.setTimeout(
+      () =>
+        setRetryAfterSeconds((current) =>
+          current === null ? null : Math.max(0, current - 1),
+        ),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [retryAfterSeconds]);
   // Start/stop the flow with the open flag.
   useEffect(() => {
     if (!open) {
@@ -73,6 +102,7 @@ export function NextStepFlow({
       setElapsed(0);
       setCopied(false);
       setRetrying(false);
+      setRetryAfterSeconds(null);
       revealedRef.current = false;
       fetchedRef.current = false;
       return;
@@ -86,6 +116,7 @@ export function NextStepFlow({
 
     setPhase("waiting");
     setElapsed(0);
+    setRetryAfterSeconds(null);
   }, [open, hasRoom]);
 
   // Countdown: waiting -> ready, fetching the room link at the end when it is
@@ -102,8 +133,9 @@ export function NextStepFlow({
         if (fetchRoomLink && !fetchedRef.current) {
           fetchedRef.current = true;
           try {
-            const link = await fetchRoomLink();
+            const link = await fetchRoomLink(reportRetryAfter);
             if (!cancelled) {
+              setRetryAfterSeconds(null);
               if (link) {
                 setRoomLink(link);
                 setPhase("ready");
@@ -114,7 +146,10 @@ export function NextStepFlow({
               }
             }
           } catch {
-            if (!cancelled) setPhase("error");
+            if (!cancelled) {
+              setRetryAfterSeconds(null);
+              setPhase("error");
+            }
           }
           return;
         }
@@ -132,12 +167,14 @@ export function NextStepFlow({
     if (!fetchRoomLink || retrying) return;
     setRetrying(true);
     try {
-      const link = await fetchRoomLink();
+      const link = await fetchRoomLink(reportRetryAfter);
+      setRetryAfterSeconds(null);
       if (link) {
         setRoomLink(link);
         setPhase("ready");
       }
     } catch {
+      setRetryAfterSeconds(null);
       /* stay on the error screen; the admin note below applies */
     } finally {
       setRetrying(false);
@@ -254,6 +291,11 @@ export function NextStepFlow({
                 — if it keeps failing, contact HR and they will set it up for
                 you.
               </p>
+              {retryAfterSeconds !== null && (
+                <p className="nextstep-note" aria-live="polite">
+                  Room opens in {retryAfterSeconds}s — please stay on this page
+                </p>
+              )}
               <button
                 type="button"
                 onClick={retryReveal}
@@ -286,9 +328,10 @@ export function NextStepFlow({
                   style={{ width: `${percent}%` }}
                 />
               </div>
-              <span className="nextstep-seconds">
-                {Math.max(0, delay - elapsed)}s remaining — please stay on this
-                page
+              <span className="nextstep-seconds" aria-live="polite">
+                {retryAfterSeconds !== null
+                  ? `Room opens in ${retryAfterSeconds}s — please stay on this page`
+                  : `${Math.max(0, delay - elapsed)}s remaining — please stay on this page`}
               </span>
             </div>
           )}

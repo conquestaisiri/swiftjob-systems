@@ -31,7 +31,7 @@ function rewriteDocumentMetadata(response, requestUrl) {
   return response.text().then((html) => {
     const pathname = requestUrl.pathname || "/";
     const canonicalUrl = `${PUBLIC_ORIGIN}${pathname}`;
-    const privateRoute = /^\/(admin|candidate|login|assessment|r(?:\/|$))/.test(
+    const privateRoute = /^\/(admin|candidate|login|assessment|referral|r(?:\/|$)|careers\/apply(?:\/|$))/.test(
       pathname,
     );
     const robots = privateRoute ? "noindex, nofollow" : "index, follow";

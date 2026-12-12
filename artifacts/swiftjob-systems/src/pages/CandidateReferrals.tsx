@@ -87,7 +87,7 @@ export function CandidateReferrals() {
         <Link href="/" className="candidate-brand"><img src="/swiftjob-mark-light.png?v=supplied-20260912" alt="SwiftJob" className="candidate-logo" /></Link>
         <nav className="candidate-portal-nav" aria-label="Candidate portal"><Link href="/candidate/applications">Applications</Link><Link href="/candidate/profile">Profile</Link><Link href="/candidate/referrals" className="active">Referrals</Link><button className="button button-ghost button-sm" onClick={logout}>Sign out</button></nav>
       </div></header>
-      <main className="candidate-main"><div className="container">
+      <div className="candidate-main"><div className="container">
         <div className="candidate-header-bar"><div><h1 className="candidate-title">Referrals</h1><p className="candidate-subtitle">Share a role with someone you trust. Each role shows its own reward, from $40 to $100.</p></div><Link href="/candidate/applications" className="button button-outline"><ArrowLeft size={15} /> Applications</Link></div>
         {error && <div className="candidate-alert" role="alert">{error}</div>}
         {loading ? <div className="candidate-loading"><Loader2 size={32} className="animate-spin" /><p>Loading your referral dashboard…</p></div> : <>
@@ -97,7 +97,7 @@ export function CandidateReferrals() {
           </section>
           <section className="candidate-panel"><div className="candidate-panel-heading"><div><h2>Referral activity</h2><p>Rewards remain pending until SwiftJob verifies the hire.</p></div></div>{referrals.length === 0 ? <p className="candidate-panel-empty">No one has applied through your links yet.</p> : <div className="candidate-referral-table"><div className="candidate-referral-table-head"><span>Candidate</span><span>Role</span><span>Status</span><span>Reward</span></div>{referrals.map((row) => <div className="candidate-referral-table-row" key={row.id}><span>{row.referredEmail || "Candidate"}</span><span>{row.jobSlug || "Open position"}</span><span className="status-badge status-live">{row.status}</span><span>{money(row.rewardCents)} · {row.payoutStatus}</span></div>)}</div>}</section>
         </>}
-      </div></main>
+      </div></div>
     </div>
   </SiteLayout>;
 }

@@ -8,7 +8,7 @@ import { jobService, ValidationError } from "./services/jobs";
 import { authService } from "./services/auth";
 import {
   emailService,
-  getSupportEmail,
+  getSupportMailbox,
   getPublicSiteUrl,
 } from "./services/email";
 import { emailUnsubscribeService } from "./services/emailUnsubscribe";
@@ -33,6 +33,7 @@ import { gradeAssessment } from "./services/assessmentAnswerKey";
 import {
   techCheckService,
   TechCheckAlreadyRunningError,
+  TechCheckNotAvailableError,
   buildMacTool,
   isUsableTechCheckReport,
   type TechPlatform,
@@ -54,6 +55,10 @@ import {
   publicReferralUrl,
 } from "./services/referrals";
 import { verifySchemaOnce } from "./services/schema";
+import {
+  matchesMeetingDownloadSecret,
+  meetingDownloadEventSchema,
+} from "./services/meetingDownloadEvents";
 import { initEnv, getEnv } from "./config";
 import type { Env } from "./env";
 import type { ApplicationStatus } from "./schema";
@@ -68,6 +73,9 @@ import {
   type FootprintSummary,
 } from "./repositories";
 import type { Application } from "./schema";
+import { getDb } from "./db";
+import { analyticsEvents } from "./schema";
+import { desc, gte, sql } from "drizzle-orm";
 import { normalizeApplicationAnswers } from "../../shared/application-questions";
 
 type Variables = {
@@ -140,6 +148,46 @@ app.use("*", async (c, next) => {
 // Rate limiting (simple in-memory for Workers)
 const rateLimits = new Map<string, { count: number; reset: number }>();
 
+// Opportunistic eviction of expired limiter entries. The old code only ever
+// overwrote the same key on expiry, so one-off keys (per-email checks, per-IP
+// buckets) accumulated for the life of the isolate. A sweep runs at most once
+// per interval and only once the map is large, and it inspects a capped
+// number of entries per sweep, so ordinary calls stay O(1) and a sweep call
+// does bounded work instead of a full-map scan on every request.
+const RATE_LIMIT_SWEEP_THRESHOLD = 1000;
+const RATE_LIMIT_SWEEP_INTERVAL_MS = 60 * 1000;
+const RATE_LIMIT_SWEEP_MAX_INSPECT = 5000;
+const RATE_LIMIT_HARD_CAP = 10000;
+const RATE_LIMIT_HARD_CAP_TARGET = 8000;
+let lastRateLimitSweepAt = 0;
+
+// Hard size cap, independent of the timed expiry sweep: distinct-key
+// flooding (unexpired entries) cannot grow the map without limit between
+// sweeps. Oldest-inserted entries (Map iteration order) are evicted first
+// down to the target size; an evicted bucket simply restarts its count on
+// its next hit.
+function evictOldestRateLimitsIfOversized(): void {
+  if (rateLimits.size < RATE_LIMIT_HARD_CAP) return;
+  let excess = rateLimits.size - RATE_LIMIT_HARD_CAP_TARGET;
+  for (const key of rateLimits.keys()) {
+    if (excess <= 0) break;
+    rateLimits.delete(key);
+    excess--;
+  }
+}
+
+function sweepExpiredRateLimits(now: number): void {
+  evictOldestRateLimitsIfOversized();
+  if (rateLimits.size < RATE_LIMIT_SWEEP_THRESHOLD) return;
+  if (now - lastRateLimitSweepAt < RATE_LIMIT_SWEEP_INTERVAL_MS) return;
+  lastRateLimitSweepAt = now;
+  let inspected = 0;
+  for (const [key, entry] of rateLimits) {
+    if (++inspected > RATE_LIMIT_SWEEP_MAX_INSPECT) break;
+    if (now > entry.reset) rateLimits.delete(key);
+  }
+}
+
 // Buckets are NAMED, never derived from c.req.path: path-based keys gave every
 // distinct parameter value (e.g. each referral code) its own budget, making
 // per-code brute force effectively unlimited.
@@ -154,6 +202,7 @@ function rateLimit(
     const ip = c.req.header("cf-connecting-ip") || "unknown";
     const key = keyFor ? keyFor(c) : `${bucket}:${ip}`;
     const now = Date.now();
+    sweepExpiredRateLimits(now);
     const limit = rateLimits.get(key);
 
     if (!limit || now > limit.reset) {
@@ -178,6 +227,7 @@ function checkRateLimit(
   message: string,
 ): boolean {
   const now = Date.now();
+  sweepExpiredRateLimits(now);
   const limit = rateLimits.get(key);
   if (!limit || now > limit.reset) {
     rateLimits.set(key, { count: 1, reset: now + windowMs });
@@ -190,11 +240,21 @@ function checkRateLimit(
   return true;
 }
 
-// Parse a JSON body, returning null on malformed input so callers can answer
-// 400 instead of letting the syntax error surface as a generic 500.
-async function parseJson(c: any): Promise<any> {
+// Parse a JSON body, returning null on malformed or oversized input so
+// callers can answer 400 instead of letting the syntax error (or an
+// unbounded body) surface as a generic 500 / memory risk. Bodies are
+// streamed through readBoundedRequestBody, which rejects over-limit input
+// before it is buffered. Default cap is 64 KB; only the admin bulk-import
+// routes pass a larger explicit cap. The Resend webhook and unsubscribe
+// POST do not use this helper (they already enforce their own bounds),
+// and the multipart application route never uses it.
+async function parseJson(
+  c: any,
+  maxBytes: number = 64 * 1024,
+): Promise<any> {
   try {
-    const body = await c.req.json();
+    const text = await readBoundedRequestBody(c.req.raw, maxBytes);
+    const body = JSON.parse(text);
     if (body === null || typeof body !== "object" || Array.isArray(body)) {
       return null;
     }
@@ -204,15 +264,66 @@ async function parseJson(c: any): Promise<any> {
   }
 }
 
+// Fail-closed Turnstile gate: only an explicit development, test or staging
+// NODE_ENV disables the secret requirement (wrangler.toml sets NODE_ENV=
+// production as a [vars] binding, read via getEnv()/c.env, and
+// nodejs_compat may also mirror it into process.env). Production, unset,
+// empty or unrecognized values all fail closed, so a dropped or mistyped
+// binding cannot silently turn the bot checks off. Values are normalized
+// (trim + lowercase) before comparison.
+const TURNSTILE_FAIL_OPEN_ENVIRONMENTS = new Set([
+  "development",
+  "test",
+  "staging",
+]);
+
+function normalizeNodeEnv(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.trim().toLowerCase();
+  return normalized.length > 0 ? normalized : null;
+}
+
+function mustFailClosedWithoutTurnstileSecret(c?: any): boolean {
+  let nodeEnv: string | null = null;
+  try {
+    nodeEnv = normalizeNodeEnv(
+      (getEnv() as Env & { NODE_ENV?: unknown }).NODE_ENV ?? c?.env?.NODE_ENV,
+    );
+  } catch {
+    // Env not initialized yet; fall through to the process.env probe.
+  }
+  nodeEnv ??= normalizeNodeEnv(
+    (
+      globalThis as unknown as {
+        process?: { env?: Record<string, string | undefined> };
+      }
+    ).process?.env?.NODE_ENV,
+  );
+  return nodeEnv === null || !TURNSTILE_FAIL_OPEN_ENVIRONMENTS.has(nodeEnv);
+}
+
 // Cloudflare Turnstile verification. Returns true when either no secret is
-// configured (verification disabled) or the provided token passes siteverify.
-// When a secret IS configured, a missing/invalid token is rejected.
+// configured in an explicitly non-production environment (verification
+// disabled) or the provided token passes siteverify. When a secret IS
+// configured, a missing/invalid token is rejected. In production (and when
+// NODE_ENV is unset or unrecognized) a missing secret FAILS CLOSED instead:
+// silently running the magic-link and admin-login routes without bot checks
+// is worse than refusing them, and the misconfiguration is logged loudly
+// (never the secret or the client token). Both callers already map a false
+// result to a 400 "Security check failed" response.
 async function verifyTurnstile(
   token: string | undefined,
   c: any,
 ): Promise<boolean> {
   const secret = getEnv().TURNSTILE_SECRET_KEY;
   if (!secret) {
+    if (mustFailClosedWithoutTurnstileSecret(c)) {
+      console.error(
+        { route: c?.req?.path },
+        "TURNSTILE_SECRET_KEY is not configured; failing closed",
+      );
+      return false;
+    }
     return true;
   }
   if (!token) {
@@ -306,6 +417,12 @@ const campaignVisitLimiter = rateLimit(
   "Too many requests. Please try again shortly.",
   "campaign-visit",
 );
+const meetingDownloadEventLimiter = rateLimit(
+  120,
+  15 * 60 * 1000,
+  "Too many download events. Please try again later.",
+  "meeting-download-event",
+);
 
 app.use("/api/*", async (c, next) => {
   const path = c.req.path;
@@ -318,6 +435,9 @@ app.use("/api/*", async (c, next) => {
   if (path === "/api/webhooks/resend") {
     return resendWebhookLimiter(c, next);
   }
+  if (path === "/api/download-events") {
+    return meetingDownloadEventLimiter(c, next);
+  }
   return isTechCheckStatus ? techCheckStatusLimiter(c, next) : apiLimiter(c, next);
 });
 app.use("/api/applications", applicationLimiter);
@@ -327,6 +447,39 @@ app.use("/api/contact", contactLimiter);
 app.get("/api/healthz", (c) =>
   c.json({ status: "ok", timestamp: new Date().toISOString() }),
 );
+
+// This server-to-server endpoint records only an anonymous platform category,
+// country-level location, and routing outcome for the meeting download page.
+app.post("/api/download-events", async (c) => {
+  const expectedSecret = getEnv().MEETING_DOWNLOAD_EVENT_SECRET;
+  const authorization = c.req.header("Authorization") || "";
+  const providedSecret = authorization.startsWith("Bearer ")
+    ? authorization.slice("Bearer ".length)
+    : undefined;
+
+  if (!matchesMeetingDownloadSecret(expectedSecret, providedSecret)) {
+    return c.json({ error: "Unauthorized" }, expectedSecret ? 401 : 503);
+  }
+
+  const parsed = meetingDownloadEventSchema.safeParse(await parseJson(c));
+  if (!parsed.success) return c.json({ error: "Invalid download event" }, 400);
+
+  try {
+    const { platform, country, result } = parsed.data;
+    await activityRepository.record({
+      actor: "anonymous",
+      action: "download.requested",
+      targetType: "meeting_app",
+      targetId: result,
+      detail: { platform, country, result },
+      status: "ok",
+    });
+    return c.json({ recorded: true }, 202);
+  } catch {
+    console.error("Failed to record anonymous meeting download event");
+    return c.json({ error: "Download event unavailable" }, 503);
+  }
+});
 
 // Resend signs the exact raw request body. Verify it before parsing, then
 // persist only the event identifiers and state needed for delivery health.
@@ -442,11 +595,68 @@ app.get("/api/sitemap.xml", async (c) => {
   try {
     const jobs = await jobService.listPublic();
     const base = publicSiteOrigin();
-    const coreUrls = ["/", "/careers", "/login", "/legal", "/privacy"];
-    const jobUrls = jobs.map((job) => `/careers/${job.slug}`);
-    const urls = [...coreUrls, ...jobUrls];
-    const entries = urls
-      .map((url) => `  <url><loc>${escapeXml(`${base}${url}`)}</loc></url>`)
+    // Local duplicate of slugifyDepartment (frontend CategoryLanding.tsx)
+    // / slugify (services/jobs.ts) — identical mapping, kept inside this
+    // handler so the sitemap edit touches no other index.ts region.
+    // Keep in sync: "Senior & Executive" -> "senior-executive".
+    const slugifyDepartment = (value: string): string =>
+      value
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+    // Matches MIN_ROLES_PER_CATEGORY in CategoryLanding.tsx.
+    const MIN_ROLES_PER_CATEGORY = 3;
+    const lastmodFor = (postedDate: string): string | null => {
+      const posted = new Date(postedDate);
+      return Number.isNaN(posted.getTime())
+        ? null
+        : posted.toISOString().slice(0, 10);
+    };
+    // Indexable core only: /login is noindex, /legal has no route.
+    const coreUrls = ["/", "/careers", "/for-employers", "/privacy", "/terms"];
+    const jobEntries = jobs.map((job) => ({
+      url: `/careers/${job.slug}`,
+      lastmod: lastmodFor(job.postedDate),
+    }));
+    // Category URLs: group the public jobs by canonical department slug
+    // and emit /careers/category/<slug> only for departments with
+    // >= MIN_ROLES_PER_CATEGORY jobs (same rule as the static generator
+    // in generate-sitemap.mjs), <lastmod> = newest postedDate there.
+    const categoryMap = new Map<
+      string,
+      { count: number; lastmod: string | null }
+    >();
+    for (const job of jobs) {
+      const department =
+        typeof job.department === "string" ? job.department.trim() : "";
+      if (!department) continue;
+      const slug = slugifyDepartment(department);
+      if (!slug) continue;
+      const entry = categoryMap.get(slug) ?? { count: 0, lastmod: null };
+      entry.count += 1;
+      const lastmod = lastmodFor(job.postedDate);
+      if (lastmod && (!entry.lastmod || lastmod > entry.lastmod)) {
+        entry.lastmod = lastmod;
+      }
+      categoryMap.set(slug, entry);
+    }
+    const categoryEntries = [...categoryMap.entries()]
+      .filter(([, entry]) => entry.count >= MIN_ROLES_PER_CATEGORY)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([slug, entry]) => ({
+        url: `/careers/category/${slug}`,
+        lastmod: entry.lastmod,
+      }));
+    const entries = [
+      ...coreUrls.map((url) => ({ url, lastmod: null as string | null })),
+      ...jobEntries,
+      ...categoryEntries,
+    ]
+      .map(
+        ({ url, lastmod }) =>
+          `  <url><loc>${escapeXml(`${base}${url}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ""}</url>`,
+      )
       .join("\n");
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</urlset>\n`;
     return new Response(xml, {
@@ -490,7 +700,7 @@ app.get("/api/jobs/:slug", async (c) => {
 // ============================================
 // APPLICATIONS (PUBLIC - Submit)
 // ============================================
-const httpUrl = z.string().url().refine((value) => /^https?:\/\//i.test(value), "URL must use http or https");
+const httpUrl = z.string().url().max(2048).refine((value) => /^https?:\/\//i.test(value), "URL must use http or https");
 const applicationSchema = z.object({
   jobSlug: z.string().trim().min(1).max(120).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   position: z.string().trim().min(1).max(160),
@@ -524,6 +734,10 @@ const applicationSchema = z.object({
 });
 
 app.post("/api/applications", async (c) => {
+  // Captured for the 23505 replay guard in the catch block below, which is
+  // outside this try block's scope for `parsed` / `job`.
+  let submittedEmail: string | null = null;
+  let submittedPosition: string | null = null;
   try {
     const submissionKey = c.req.header("Idempotency-Key")?.trim() || null;
     if (submissionKey && !/^[A-Za-z0-9:_-]{16,128}$/.test(submissionKey)) {
@@ -535,6 +749,29 @@ app.post("/api/applications", async (c) => {
       !contentType.includes("application/x-www-form-urlencoded")
     ) {
       return c.json({ error: "Application data must be submitted as a form." }, 400);
+    }
+    // Reject oversized multipart bodies before formData() buffers them.
+    // A legitimate submission is at most the 10 MB resume plus form fields.
+    // An absent, non-numeric or non-positive Content-Length is rejected
+    // (400) instead of passing the size check: honest browsers/fetch always
+    // send it, and treating a missing header as length 0 was the bypass.
+    // Residual: formData() still buffers the whole body before any
+    // app-level bound applies, so a client that lies about a small length
+    // while streaming a huge chunked body is only stopped by platform-level
+    // request limits outside this code (plus the per-IP applicationLimiter
+    // budget on this route). A true streaming cap would require reading the
+    // raw body through a bounded reader instead of formData().
+    const rawContentLength = c.req.header("Content-Length")?.trim() ?? "";
+    const declaredLength = Number(rawContentLength);
+    if (
+      !/^\d+$/.test(rawContentLength) ||
+      !Number.isFinite(declaredLength) ||
+      declaredLength < 1
+    ) {
+      return c.json({ error: "Invalid Content-Length header." }, 400);
+    }
+    if (declaredLength > 12 * 1024 * 1024) {
+      return c.json({ error: "Application submission is too large." }, 413);
     }
     const formData = await c.req.formData();
 
@@ -555,6 +792,8 @@ app.post("/api/applications", async (c) => {
 
     const job = await jobService.getBySlug(parsed.data.jobSlug);
     if (!job) return c.json({ error: "This position is no longer available." }, 410);
+    submittedEmail = parsed.data.email.trim().toLowerCase();
+    submittedPosition = job.title;
 
     if (submissionKey) {
       const previous = await applicationRepository.findBySubmissionKey(submissionKey);
@@ -585,8 +824,6 @@ app.post("/api/applications", async (c) => {
           error:
             "You've already applied for this role. Sign in to your candidate portal to view the application and continue where you left off.",
           duplicate: true,
-          applicationId: existingForRole.id,
-          referenceCode: existingForRole.referenceCode,
         },
         409,
       );
@@ -629,17 +866,49 @@ app.post("/api/applications", async (c) => {
       if (session.email !== parsed.data.email.trim().toLowerCase()) {
         return c.json({ error: "Use the email address for the signed-in candidate account when reusing its CV." }, 403);
       }
-      const sourceApplication = await applicationRepository.findById(savedResumeApplicationId);
-      if (!sourceApplication || sourceApplication.email.trim().toLowerCase() !== session.email) {
-        return c.json({ error: "The saved CV could not be verified for this account." }, 404);
+      // Prefer the profile-owned CV copy (independent of any single
+      // application); fall back to the carrier application's own resume.
+      const profileForResume = await candidateRepository.getProfile(session.email);
+      let profileCopyMissing = false;
+      if (
+        profileForResume?.resumePath &&
+        profileForResume.resumePath.startsWith("resumes/profile-")
+      ) {
+        // Verify the profile-owned object still exists in R2 before
+        // selecting it; a missing object must fall back to the carrier
+        // resume (or 404 below), never surface as a 500 from duplicate().
+        if (await storageService.getObject(profileForResume.resumePath)) {
+          savedResume = {
+            path: profileForResume.resumePath,
+            filename: profileForResume.resumeFilename,
+          };
+        } else {
+          profileCopyMissing = true;
+        }
       }
-      if (!sourceApplication.resumePath) {
-        return c.json({ error: "The saved CV is no longer available. Upload it again to continue." }, 404);
+      if (!savedResume) {
+        const sourceApplication = await applicationRepository.findById(savedResumeApplicationId);
+        if (!sourceApplication || sourceApplication.email.trim().toLowerCase() !== session.email) {
+          return c.json(
+            {
+              error: profileCopyMissing
+                ? "The saved CV is no longer available. Upload it again to continue."
+                : "The saved CV could not be verified for this account.",
+            },
+            404,
+          );
+        }
+        if (
+          !sourceApplication.resumePath ||
+          !(await storageService.getObject(sourceApplication.resumePath))
+        ) {
+          return c.json({ error: "The saved CV is no longer available. Upload it again to continue." }, 404);
+        }
+        savedResume = {
+          path: sourceApplication.resumePath,
+          filename: sourceApplication.resumeFilename,
+        };
       }
-      savedResume = {
-        path: sourceApplication.resumePath,
-        filename: sourceApplication.resumeFilename,
-      };
     }
     let resumeFile:
       | {
@@ -719,6 +988,16 @@ app.post("/api/applications", async (c) => {
       if (key) {
         const previous = await applicationRepository.findBySubmissionKey(key);
         if (previous) {
+          // Mirror the pre-check above: never hand one submission's
+          // identifiers to a caller whose email/position do not match.
+          if (
+            !submittedEmail ||
+            !submittedPosition ||
+            previous.email.trim().toLowerCase() !== submittedEmail ||
+            previous.position !== submittedPosition
+          ) {
+            return c.json({ error: "This submission key is already in use." }, 409);
+          }
           return c.json({ success: true, replayed: true, applicationId: previous.id, referenceCode: previous.referenceCode, message: "This application was already received." }, 200);
         }
       }
@@ -872,14 +1151,23 @@ app.get("/api/assessments/:applicationId", async (c) => {
       track: track === "none" ? "none" : track,
       assessmentTitle: assessmentTitleForJob(jobTitle, track),
       assessmentBlurb: assessmentBlurbForJob(jobTitle, track),
-      status: !assessmentAvailable
-        ? "locked"
-        : existing?.status === "completed"
+      // A stored completed assessment stays visible as completed even after
+      // the application moves off Shortlisted (when it reads as locked).
+      status:
+        existing?.status === "completed"
           ? "completed"
-          : existing?.status === "in_progress"
-            ? "in_progress"
-            : "not_started",
-      techCheck: { ...techCheck, typingRequired },
+          : !assessmentAvailable
+            ? "locked"
+            : existing?.status === "in_progress"
+              ? "in_progress"
+              : "not_started",
+      // Hardware specs stay on the dedicated tech-check status endpoints;
+      // this payload only carries what the assessment page uses.
+      techCheck: {
+        status: techCheck.status,
+        checkedAt: techCheck.checkedAt,
+        typingRequired,
+      },
       draft: detailed
         ? {
             responses: detailed.responses,
@@ -887,13 +1175,15 @@ app.get("/api/assessments/:applicationId", async (c) => {
             updatedAt: detailed.updatedAt,
           }
         : null,
-      result: assessmentAvailable && existing
-        ? {
-            score: existing.score,
-            maxScore: existing.maxScore,
-            completedAt: existing.completedAt,
-          }
-        : null,
+      result:
+        existing &&
+        (assessmentAvailable || existing.status === "completed")
+          ? {
+              score: existing.score,
+              maxScore: existing.maxScore,
+              completedAt: existing.completedAt,
+            }
+          : null,
     });
   } catch (err) {
     console.error({ err }, "Failed to load assessment");
@@ -988,6 +1278,20 @@ app.post("/api/assessments/:applicationId", async (c) => {
     const previousAssessment = await assessmentRepository.findForApplication(
       applicationId,
     );
+    if (previousAssessment?.status === "completed") {
+      return c.json(
+        {
+          ok: false,
+          code: "assessment_completed",
+          error: "This assessment has already been submitted.",
+          status: previousAssessment.status,
+          score: previousAssessment.score,
+          maxScore: previousAssessment.maxScore,
+          completedAt: previousAssessment.completedAt,
+        },
+        409,
+      );
+    }
     const result = await assessmentRepository.save(
       applicationId,
       jobSlug,
@@ -997,6 +1301,20 @@ app.post("/api/assessments/:applicationId", async (c) => {
       score,
       maxScore,
     );
+    if (!result.saved) {
+      return c.json(
+        {
+          ok: false,
+          code: "assessment_completed",
+          error: "This assessment has already been submitted.",
+          status: result.status,
+          score: result.score,
+          maxScore: result.maxScore,
+          completedAt: result.completedAt,
+        },
+        409,
+      );
+    }
 
     if (previousAssessment?.status !== "completed" && result.status === "completed") {
       try {
@@ -1097,6 +1415,22 @@ app.post("/api/assessments/:applicationId/draft", async (c) => {
       body.systemCheck ?? {},
       body.responses ?? {},
     );
+    if (!result.saved) {
+      // Lost the race to a completed submission: saveDraft wrote nothing,
+      // so mirror the submit handler's 409 instead of reporting success.
+      return c.json(
+        {
+          ok: false,
+          code: "assessment_completed",
+          error: "This assessment has already been submitted.",
+          status: result.status,
+          score: result.score,
+          maxScore: result.maxScore,
+          completedAt: result.completedAt,
+        },
+        409,
+      );
+    }
     if (!previousAssessment && result.status === "in_progress") {
       try {
         await footprintRepository.record({
@@ -1144,10 +1478,13 @@ async function verifyTechCheckOwnership(
 
 app.post("/api/tech-check/token", async (c) => {
   try {
-    const body = (await c.req.json().catch(() => ({}))) as Record<
-      string,
-      unknown
-    >;
+    const parsedBody = await parseJson(c);
+    if (parsedBody === null) {
+      return c.json({ ok: false, error: "Invalid request body" }, 400, {
+        "Cache-Control": "no-store",
+      });
+    }
+    const body = parsedBody as Record<string, unknown>;
     const applicationId = String(body.applicationId ?? "");
     const email = String(body.email ?? "");
     const referenceCode = String(body.referenceCode ?? "");
@@ -1169,6 +1506,13 @@ app.post("/api/tech-check/token", async (c) => {
       return c.json(
         { ok: false, inProgress: true, error: err.message },
         409,
+        { "Cache-Control": "no-store" },
+      );
+    }
+    if (err instanceof TechCheckNotAvailableError) {
+      return c.json(
+        { ok: false, error: err.message },
+        403,
         { "Cache-Control": "no-store" },
       );
     }
@@ -1202,10 +1546,13 @@ app.post("/api/tech-check/start/:token", async (c) => {
 
 app.post("/api/tech-check/application-status", async (c) => {
   try {
-    const body = (await c.req.json().catch(() => ({}))) as Record<
-      string,
-      unknown
-    >;
+    const parsedBody = await parseJson(c);
+    if (parsedBody === null) {
+      return c.json({ ok: false, error: "Invalid request body" }, 400, {
+        "Cache-Control": "no-store",
+      });
+    }
+    const body = parsedBody as Record<string, unknown>;
     const applicationId = String(body.applicationId ?? "");
     const email = String(body.email ?? "");
     const referenceCode = String(body.referenceCode ?? "");
@@ -1728,6 +2075,23 @@ app.post("/api/auth/login-password", candLoginLimiter, async (c) => {
       return c.json({ error: "Email and password are required." }, 400);
     }
     const email = parsed.data.email.trim().toLowerCase();
+    // Per-email throttle alongside the per-IP limiter above, mirroring the
+    // magic-link pattern, so one account cannot be guessed from many IPs.
+    const emailLoginOk = checkRateLimit(
+      `loginpassword:email:${email}`,
+      5,
+      60 * 60 * 1000,
+      "Too many sign-in attempts for this email, please try again later",
+    );
+    if (!emailLoginOk) {
+      return c.json(
+        {
+          error:
+            "Too many sign-in attempts for this email, please try again later",
+        },
+        429,
+      );
+    }
     const sessionToken = await authService.loginWithPassword(
       email,
       parsed.data.password,
@@ -1769,7 +2133,7 @@ app.post("/api/auth/logout", async (c) => {
 // ============================================
 const adminLoginSchema = z.object({
   email: z.string().trim().min(1).max(254),
-  password: z.string().min(1),
+  password: z.string().min(1).max(200),
   turnstileToken: z.string().optional(),
 });
 
@@ -1830,6 +2194,11 @@ async function verifyAdminJwt(
 ): Promise<{ email: string; role: string } | null> {
   try {
     const { JWT_SECRET } = getEnv();
+    // Fail closed, mirroring the candidate guard in services/auth.ts: an
+    // empty/short secret would make HS256 tokens forgeable with a known key.
+    if (!JWT_SECRET || JWT_SECRET.length < 16) {
+      return null;
+    }
     const { payload } = await jwtVerify(
       token,
       new TextEncoder().encode(JWT_SECRET),
@@ -1909,6 +2278,282 @@ async function candidateAuth(c: any, next: any) {
   return next();
 }
 
+// First-party analytics ingestion. Public by design: most events are
+// anonymous. Identity is derived server-side only (HMAC-SHA256 of the
+// verified email, keyed by JWT_SECRET) -- client-supplied actor fields are
+// rejected by .strict(), so raw PII can never be stored in
+// analytics_events.actor_key. No route-level rate
+// limiter here: the global apiLimiter on /api/* already applies.
+// Analytics paths are stored and returned as pathnames only. Query strings
+// can carry credentials/PII (magic-link tokens, emails, reference codes)
+// and must never be persisted or echoed to the admin summary.
+function analyticsPathname(
+  value: string | null | undefined,
+): string | null {
+  if (!value) return null;
+  const pathname = value.split(/[?#]/)[0];
+  return pathname ? pathname : null;
+}
+
+// Keyed actor key for analytics: `v1:` + HMAC-SHA256(normalized email,
+// JWT_SECRET) as hex. Keying (instead of the previous unsalted SHA-256 for
+// candidates and plaintext email for admins) stops a leaked analytics table
+// from being dictionary-reversed into email addresses. Returns null when no
+// usable secret is configured rather than falling back to a
+// reversible/plaintext key; the secret itself is never logged. The `v1:`
+// prefix versions the stored keys: JWT_SECRET is reused as the pepper (no
+// separate env var), so rotating it re-keys future actor keys and splits
+// actor history at the rotation boundary, with no re-keying path. The admin
+// summary never selects actor_key, so summary aggregates are unaffected; the
+// format is internal to ingestion/dedup only.
+async function analyticsActorKey(email: string): Promise<string | null> {
+  try {
+    const secret = getEnv().JWT_SECRET;
+    if (!secret || secret.length < 16) return null;
+    const key = await crypto.subtle.importKey(
+      "raw",
+      new TextEncoder().encode(secret),
+      { name: "HMAC", hash: "SHA-256" },
+      false,
+      ["sign"],
+    );
+    const signature = await crypto.subtle.sign(
+      "HMAC",
+      key,
+      new TextEncoder().encode(email.trim().toLowerCase()),
+    );
+    const hex = Array.from(
+      new Uint8Array(signature),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    )
+      .join("")
+      .toUpperCase();
+    return `v1:${hex}`;
+  } catch {
+    return null;
+  }
+}
+
+const analyticsText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((value) => (value.length ? value : null))
+    .nullable()
+    .optional();
+
+const analyticsEventSchema = z
+  .object({
+    eventName: z.enum([
+      "page_view",
+      "job_view",
+      "job_search",
+      "apply_start",
+      "apply_submit",
+      "login_success",
+      "locale_changed",
+      "currency_changed",
+      "job_save",
+      "job_unsave",
+      "campaign_cta_click",
+      "contact_submit",
+    ]),
+    occurredAt: z.string().trim().min(1).max(40).optional().nullable(),
+    sessionId: analyticsText(128),
+    entityType: analyticsText(80),
+    entityId: analyticsText(160),
+    jobSlug: analyticsText(120),
+    source: analyticsText(120),
+    medium: analyticsText(120),
+    campaign: analyticsText(120),
+    path: z
+      .string()
+      .trim()
+      .max(512)
+      .transform((value) => analyticsPathname(value))
+      .nullable()
+      .optional(),
+    locale: analyticsText(35),
+    country: z
+      .string()
+      .trim()
+      .transform((value) => {
+        const upper = value.toUpperCase();
+        return /^[A-Z]{2}$/.test(upper) ? upper : null;
+      })
+      .optional(),
+    device: analyticsText(40), // accepted, but server-derived device wins below
+    properties: z.record(z.unknown()).optional().nullable(),
+  })
+  .strict();
+
+app.post("/api/analytics/events", async (c) => {
+  try {
+    const body = await parseJson(c);
+    if (body === null) {
+      return c.json({ error: "Invalid request body" }, 400);
+    }
+    const parsed = analyticsEventSchema.safeParse(body);
+    if (!parsed.success) {
+      return c.json({ error: "Invalid analytics event" }, 400);
+    }
+    const data = parsed.data;
+
+    let actorType = "anonymous";
+    let actorKey: string | null = null;
+    try {
+      const candidateToken = getCandidateToken(c);
+      const candidate = candidateToken
+        ? await authService.validateSessionToken(candidateToken)
+        : null;
+      if (candidate?.valid && candidate.email) {
+        actorType = "candidate";
+        actorKey = await analyticsActorKey(candidate.email);
+      } else {
+        const authorization = c.req.header("Authorization") || "";
+        const bearer = authorization.startsWith("Bearer ")
+          ? authorization.slice(7)
+          : "";
+        const admin = bearer ? await verifyAdminJwt(bearer) : null;
+        if (admin) {
+          actorType = "admin";
+          actorKey = await analyticsActorKey(admin.email);
+        }
+      }
+    } catch {
+      actorType = "anonymous";
+      actorKey = null;
+    }
+
+    const now = new Date();
+    const parsedOccurredAt = data.occurredAt ? new Date(data.occurredAt) : now;
+    const occurredAt =
+      Number.isNaN(parsedOccurredAt.getTime()) ||
+      parsedOccurredAt.getTime() > now.getTime() + 5 * 60 * 1000
+        ? now
+        : parsedOccurredAt;
+
+    const cfCountry = (c.req.header("cf-ipcountry") || "").toUpperCase();
+    const country = /^[A-Z]{2}$/.test(cfCountry)
+      ? cfCountry
+      : (data.country ?? null);
+
+    await getDb().insert(analyticsEvents).values({
+      occurredAt,
+      actorType,
+      actorKey,
+      sessionId: data.sessionId ?? null,
+      eventName: data.eventName,
+      entityType: data.entityType ?? null,
+      entityId: data.entityId ?? null,
+      jobSlug: data.jobSlug ?? null,
+      source: data.source ?? null,
+      medium: data.medium ?? null,
+      campaign: data.campaign ?? null,
+      path: analyticsPathname(data.path),
+      locale: data.locale ?? null,
+      country,
+      device: detectDeviceType(c.req.header("user-agent") || ""),
+      properties: sanitizeMeta(data.properties ?? undefined) ?? {},
+    });
+    return c.json({ recorded: true }, 202);
+  } catch (err) {
+    console.error({ err }, "Failed to record analytics event");
+    return c.json({ error: "Failed to record analytics event" }, 500);
+  }
+});
+
+// Admin analytics summary for the Overview insights panel. Aggregates only;
+// no candidate PII is selected or returned.
+app.get("/api/admin/analytics/summary", adminAuth, async (c) => {
+  try {
+    const rawDays = parseInt(c.req.query("days") || "7", 10);
+    const days = Number.isFinite(rawDays)
+      ? Math.min(30, Math.max(1, rawDays))
+      : 7;
+    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    const db = getDb();
+
+    const byEventRows = await db
+      .select({
+        eventName: analyticsEvents.eventName,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(analyticsEvents)
+      .where(gte(analyticsEvents.occurredAt, since))
+      .groupBy(analyticsEvents.eventName)
+      .orderBy(desc(sql`count(*)`));
+
+    const byJobRows = await db
+      .select({
+        jobSlug: analyticsEvents.jobSlug,
+        eventName: analyticsEvents.eventName,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(analyticsEvents)
+      .where(sql`${gte(analyticsEvents.occurredAt, since)} AND ${analyticsEvents.jobSlug} IS NOT NULL`)
+      .groupBy(analyticsEvents.jobSlug, analyticsEvents.eventName);
+
+    const recentRows = await db
+      .select({
+        eventName: analyticsEvents.eventName,
+        occurredAt: analyticsEvents.occurredAt,
+        jobSlug: analyticsEvents.jobSlug,
+        path: analyticsEvents.path,
+      })
+      .from(analyticsEvents)
+      .where(gte(analyticsEvents.occurredAt, since))
+      .orderBy(desc(analyticsEvents.occurredAt))
+      .limit(10);
+
+    const byEvent: Record<string, number> = {};
+    let totalEvents = 0;
+    for (const row of byEventRows) {
+      byEvent[row.eventName] = row.count;
+      totalEvents += row.count;
+    }
+
+    const jobMap = new Map<string, { jobSlug: string; views: number; applies: number }>();
+    for (const row of byJobRows) {
+      if (!row.jobSlug) continue;
+      const entry = jobMap.get(row.jobSlug) ?? {
+        jobSlug: row.jobSlug,
+        views: 0,
+        applies: 0,
+      };
+      if (row.eventName === "job_view") entry.views += row.count;
+      if (row.eventName === "apply_submit") entry.applies += row.count;
+      jobMap.set(row.jobSlug, entry);
+    }
+    const byJob = [...jobMap.values()]
+      .filter((j) => j.views > 0 || j.applies > 0)
+      .sort((a, b) => b.views + b.applies - (a.views + a.applies))
+      .slice(0, 8);
+
+    return c.json({
+      days,
+      totalEvents,
+      byEvent,
+      byJob,
+      recent: recentRows.map((r) => ({
+        eventName: r.eventName,
+        occurredAt:
+          r.occurredAt instanceof Date
+            ? r.occurredAt.toISOString()
+            : String(r.occurredAt),
+        jobSlug: r.jobSlug,
+        // Defence in depth for rows stored before ingest stripping: the
+        // summary only ever returns a pathname, never a query string.
+        path: analyticsPathname(r.path),
+      })),
+    });
+  } catch (err) {
+    console.error({ err }, "Failed to fetch analytics summary");
+    return c.json({ error: "Failed to fetch analytics summary" }, 500);
+  }
+});
+
 const candidateProfileSchema = z.object({
   fullName: z.string().trim().min(1).max(160).optional(),
   phone: z.string().trim().max(40).optional().nullable(),
@@ -1973,12 +2618,20 @@ async function candidateWorkflowView(application: Application) {
     application.status,
     techCheck.status,
   );
-  const existing = assessmentAvailable
-    ? await assessmentRepository.findForApplication(application.id)
-    : null;
-  const detailed = existing?.status === "in_progress"
-    ? await assessmentRepository.getDetailed(application.id)
-    : null;
+  // Load the assessment independently of availability so a stored
+  // completed result stays visible after the status moves off Shortlisted.
+  const existing = await assessmentRepository.findForApplication(
+    application.id,
+  );
+  // C-V3-04: a completed row is loaded even when no longer available so its
+  // status/score/answered count are returned below instead of a masked
+  // "locked". Only the mcq count is exposed here, never the responses.
+  // Draft detail for in-progress rows remains availability-gated.
+  const detailed =
+    (assessmentAvailable && existing?.status === "in_progress") ||
+    existing?.status === "completed"
+      ? await assessmentRepository.getDetailed(application.id)
+      : null;
   const mcq = detailed?.responses?.mcq ?? {};
   const answered = Object.keys(mcq).length;
   const total = assessmentQuestionCount(track);
@@ -1993,8 +2646,9 @@ async function candidateWorkflowView(application: Application) {
         }
       : { title: jobTitle },
   );
-  const assessmentCompleted = assessmentAvailable && existing?.status === "completed";
-  const totalChecks = track === "none" || !assessmentAvailable ? 1 : 2;
+  const assessmentCompleted = existing?.status === "completed";
+  const totalChecks =
+    track === "none" ? 1 : assessmentAvailable || assessmentCompleted ? 2 : 1;
   const completedChecks =
     (techCheck.status === "completed" ? 1 : 0) +
     (assessmentCompleted ? 1 : 0);
@@ -2011,10 +2665,10 @@ async function candidateWorkflowView(application: Application) {
       track,
       title: assessmentTitleForJob(jobTitle, track),
       blurb: assessmentBlurbForJob(jobTitle, track),
-      status: !assessmentAvailable
-        ? "locked"
-        : assessmentCompleted
-          ? "completed"
+      status: assessmentCompleted
+        ? "completed"
+        : !assessmentAvailable
+          ? "locked"
           : existing?.status === "in_progress"
             ? "in_progress"
             : "not_started",
@@ -2668,26 +3322,88 @@ app.get("/api/candidate/profile", candidateAuth, async (c) => {
     const email = c.get("user").email;
     let profile = await candidateRepository.getProfile(email);
     const applications = await applicationService.findByEmail(email);
+    const latestForSeed = applications[0];
+    // Seed source is the first application (newest-first) that actually
+    // has a resume; the latest application may have none.
+    const firstWithResumeForSeed = applications.find(
+      (application) => application.resumePath,
+    );
+    // Seed (or re-seed) the profile CV as a profile-owned COPY so deleting
+    // the source application cannot break the saved CV.
+    let copiedResume: { path: string; filename: string | null } | null = null;
+    let seedCopyFailed = false;
+    if (firstWithResumeForSeed?.resumePath && (!profile || !profile.resumePath)) {
+      try {
+        const copied = await storageService.duplicateForProfile(
+          firstWithResumeForSeed.resumePath,
+          firstWithResumeForSeed.resumeFilename,
+        );
+        copiedResume = { path: copied.key, filename: copied.filename };
+      } catch {
+        // Fall back to the carrier path (legacy shared claim) instead of
+        // dropping the saved CV; the migration below retries on a later read.
+        seedCopyFailed = true;
+        console.warn("Profile resume copy failed; falling back to the carrier resume.");
+        copiedResume = firstWithResumeForSeed?.resumePath
+          ? { path: firstWithResumeForSeed.resumePath, filename: firstWithResumeForSeed.resumeFilename }
+          : null;
+      }
+    }
     if (!profile) {
-      const latest = applications[0];
-      profile = await candidateRepository.upsertProfile(email, latest ? {
-        fullName: latest.fullName,
-        phone: latest.phone,
-        country: latest.country,
-        city: latest.city,
-        timezone: latest.timezone,
-        linkedinUrl: latest.linkedinUrl,
-        portfolioUrl: latest.portfolioUrl,
-        skills: latest.skills,
-        experienceSummary: latest.relevantExperience,
-        education: latest.education,
-        resumePath: latest.resumePath,
-        resumeFilename: latest.resumeFilename,
+      profile = await candidateRepository.upsertProfile(email, latestForSeed ? {
+        fullName: latestForSeed.fullName,
+        phone: latestForSeed.phone,
+        country: latestForSeed.country,
+        city: latestForSeed.city,
+        timezone: latestForSeed.timezone,
+        linkedinUrl: latestForSeed.linkedinUrl,
+        portfolioUrl: latestForSeed.portfolioUrl,
+        skills: latestForSeed.skills,
+        experienceSummary: latestForSeed.relevantExperience,
+        education: latestForSeed.education,
+        resumePath: copiedResume?.path ?? null,
+        resumeFilename: copiedResume?.filename ?? null,
       } : {});
+    } else if (copiedResume) {
+      profile = await candidateRepository.upsertProfile(email, {
+        resumePath: copiedResume.path,
+        resumeFilename: copiedResume.filename,
+      });
+    }
+    // Legacy migration: a profile still pointing at a shared application
+    // resume gets its own profile-owned copy. Once the copied key is stored
+    // the profile- prefix guard stops this running on every later read.
+    // Skipped in the same request as a failed seed copy (handled above).
+    if (
+      !seedCopyFailed &&
+      profile.resumePath &&
+      !profile.resumePath.startsWith("resumes/profile-")
+    ) {
+      const legacyResumePath = profile.resumePath;
+      const legacyCarrier = applications.find(
+        (application) => application.resumePath === legacyResumePath,
+      );
+      if (legacyCarrier) {
+        try {
+          const copied = await storageService.duplicateForProfile(
+            legacyResumePath,
+            legacyCarrier.resumeFilename,
+          );
+          profile = await candidateRepository.upsertProfile(email, {
+            resumePath: copied.key,
+            resumeFilename: copied.filename,
+          });
+        } catch {
+          console.warn("Profile resume migration copy failed; keeping the shared resume reference.");
+        }
+      }
     }
     const matchingResumeApplication = profile.resumePath
       ? applications.find((application) => application.resumePath === profile.resumePath)
       : undefined;
+    const isProfileOwnedResume = Boolean(
+      profile.resumePath && profile.resumePath.startsWith("resumes/profile-"),
+    );
     const publicProfile = {
       fullName: profile.fullName,
       phone: profile.phone,
@@ -2701,7 +3417,13 @@ app.get("/api/candidate/profile", candidateAuth, async (c) => {
       skills: profile.skills,
       experienceSummary: profile.experienceSummary,
       education: profile.education,
-      resumeFilename: profile.resumeFilename,
+      // Never claim a saved CV the apply endpoint cannot actually offer.
+      // Legacy shared-ref profiles match an application by path; copied
+      // profiles are claimed via the profile-owned object itself.
+      resumeFilename:
+        matchingResumeApplication || isProfileOwnedResume
+          ? profile.resumeFilename
+          : null,
     };
     const latest = applications[0];
     return c.json({
@@ -2729,7 +3451,16 @@ app.get("/api/candidate/profile", candidateAuth, async (c) => {
             applicationId: matchingResumeApplication.id,
             filename: profile.resumeFilename,
           }
-        : null,
+        : isProfileOwnedResume && profile.resumeFilename
+          ? {
+              // The apply endpoint uses the profile-owned copy directly
+              // (profile-first branch, carrier id not consulted), so a
+              // profile-owned CV stays offerable even when no application
+              // remains; the nil UUID is only a placeholder carrier token.
+              applicationId: latest?.id ?? "00000000-0000-0000-0000-000000000000",
+              filename: profile.resumeFilename,
+            }
+          : null,
     });
   } catch (err) {
     console.error({ err }, "Failed to retrieve candidate profile");
@@ -2939,18 +3670,31 @@ app.get("/api/referrals/:code", async (c) => {
     const nextStep = await referralService.getNextStepForReferral(
       c.req.param("code"),
     );
+    // ReferralPage only navigates straight to meetingUrl when there is NO
+    // next-step flow (hasRoomLink false); getNextStepForReferral falls back
+    // to meetingUrl as the room link, so a set meetingUrl always implies
+    // hasRoomLink true, the flow opens, and the link is fetched from the
+    // reveal endpoint after the wait. Omitting meetingUrl here (while a
+    // room link exists) therefore cannot break that page, and it stops a
+    // code holder from bypassing the reveal wait. The configured room /
+    // background URLs must not ride along in the content spread either.
+    const {
+      roomLink: _contentRoomLink,
+      backgroundUrl: _contentBackgroundUrl,
+      ...safeContent
+    } = content;
     return c.json({
       referral: {
         referralCode: referral.referralCode,
         fullName: referral.fullName,
         referredBy: referral.referredBy,
         jobTitle: referral.jobTitle,
-        meetingUrl: referral.meetingUrl,
+        meetingUrl: nextStep.roomLink ? null : referral.meetingUrl,
         status: referral.status,
       },
       content: {
-        ...content,
-        hrEmail: getSupportEmail(),
+        ...safeContent,
+        hrEmail: getSupportMailbox(),
       },
       nextStep: {
         backgroundUrl: "",
@@ -3139,6 +3883,45 @@ app.post("/api/referrals/:code/reveal", referralClickLimiter, async (c) => {
   try {
     const code = c.req.param("code");
     const nextStep = await referralService.getNextStepForReferral(code);
+    // Server-side wait enforcement: when a delay is configured, the room
+    // link is only revealed once at least delaySeconds have elapsed since
+    // the most recent recorded click (lastClickedAt, set when the visitor
+    // presses Continue, immediately before the client countdown starts).
+    // Too-early reveals get 425 with retryAfterSeconds; the client retry
+    // succeeds once the elapsed time reaches the delay, since lastClickedAt
+    // only moves on a new click. A delay of 0/unset (including an unknown
+    // code, where getNextStepForReferral returns 0) keeps the previous
+    // no-delay behavior.
+    const delaySeconds = nextStep.delaySeconds;
+    if (Number.isFinite(delaySeconds) && delaySeconds > 0) {
+      const referral = await referralService.getByCode(code);
+      if (referral) {
+        const rawClickedAt = referral.lastClickedAt;
+        const clickedAtMs =
+          rawClickedAt instanceof Date
+            ? rawClickedAt.getTime()
+            : rawClickedAt
+              ? new Date(String(rawClickedAt)).getTime()
+              : Number.NaN;
+        const delayMs = delaySeconds * 1000;
+        const elapsedMs = Date.now() - clickedAtMs;
+        if (!Number.isFinite(clickedAtMs) || elapsedMs < delayMs) {
+          const retryAfterSeconds = Number.isFinite(clickedAtMs)
+            ? Math.max(1, Math.ceil((delayMs - elapsedMs) / 1000))
+            : delaySeconds;
+          return c.json(
+            {
+              success: false,
+              error:
+                "Your room is still being prepared. Please wait a moment and try again.",
+              retryAfterSeconds,
+            },
+            425,
+            { "Retry-After": String(retryAfterSeconds) },
+          );
+        }
+      }
+    }
     c.executionCtx.waitUntil(
       referralService
         .recordRoomRevealed(code)
@@ -3613,7 +4396,8 @@ app.post("/api/admin/referrals", adminAuth, async (c) => {
 
 app.post("/api/admin/referrals/import", adminAuth, async (c) => {
   try {
-    const body = await parseJson(c);
+    // Bulk rows legitimately exceed the 64 KB default cap; still bounded.
+    const body = await parseJson(c, 2 * 1024 * 1024);
     if (body === null) {
       return c.json({ error: "Invalid request body" }, 400);
     }
@@ -3896,7 +4680,8 @@ app.post("/api/admin/contacts/delete-many", adminAuth, async (c) => {
 
 app.post("/api/admin/contacts/import", adminAuth, async (c) => {
   try {
-    const body = await parseJson(c);
+    // Bulk rows legitimately exceed the 64 KB default cap; still bounded.
+    const body = await parseJson(c, 2 * 1024 * 1024);
     if (body === null) {
       return c.json({ error: "Invalid request body" }, 400);
     }
