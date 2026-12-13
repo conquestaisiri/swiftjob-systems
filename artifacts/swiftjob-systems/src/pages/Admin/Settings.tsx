@@ -1,6 +1,26 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Plus, Save } from "lucide-react";
-import { adminFetch } from "@/lib/adminApi";
+import { adminFetch, getAdminToken } from "@/lib/adminApi";
+
+function adminEmailFromToken(): string {
+  try {
+    const token = getAdminToken();
+    if (!token) return "";
+    const payload = token.split(".")[1];
+    if (!payload) return "";
+    const json = JSON.parse(
+      decodeURIComponent(
+        atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
+          .split("")
+          .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+          .join(""),
+      ),
+    ) as { email?: unknown };
+    return typeof json.email === "string" ? json.email : "";
+  } catch {
+    return "";
+  }
+}
 
 const NEXT_STEP_KEYS = [
   "roomLink",
@@ -331,6 +351,40 @@ export function Settings() {
             </button>
           </div>
         </form>
+      </div>
+
+      <div className="settings-card">
+        <h3>Account</h3>
+        <p className="settings-hint">
+          Signed in as <strong>{adminEmailFromToken() || "admin"}</strong>.
+          This session is protected by the admin password configured on the
+          server (ADMIN_PASSWORD) — change it in your hosting provider&apos;s
+          secret settings, not here.
+        </p>
+      </div>
+
+      <div className="settings-card">
+        <h3>Email streams</h3>
+        <p className="settings-hint">
+          Transactional mail (sign-in links, application confirmations and
+          status updates) and outreach mail (referral invitations, Mail panel
+          sends) use separate sender streams so campaigns never affect
+          sign-in delivery. Streams are configured on the server via
+          EMAIL_FROM, EMAIL_FROM_TRANSACTIONAL, EMAIL_FROM_OUTREACH and
+          EMAIL_POSTAL_ADDRESS — they are intentionally not editable here.
+        </p>
+      </div>
+
+      <div className="settings-card">
+        <h3>Service</h3>
+        <p className="settings-hint">
+          Public site:{" "}
+          <a href="/" target="_blank" rel="noreferrer">
+            swiftjob.online
+          </a>{" "}
+          · Privacy policy and Terms are linked in the public footer. Daily
+          referral send limit above applies to referral invitations only.
+        </p>
       </div>
     </>
   );

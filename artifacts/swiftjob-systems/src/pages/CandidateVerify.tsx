@@ -47,11 +47,11 @@ export function CandidateVerify() {
         });
         setEmail(data.email);
         setState("success");
-        setMessage("Your email is verified. Redirecting to your applications...");
+        setMessage("Your email is verified. Redirecting to your overview...");
 
-        // Redirect to applications page after a short delay
+        // Redirect to the candidate overview after a short delay
         setTimeout(() => {
-          window.location.href = "/candidate/applications";
+          window.location.href = "/candidate";
         }, 2000);
       } catch (err) {
         setState("error");

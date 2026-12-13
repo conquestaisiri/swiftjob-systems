@@ -10449,6 +10449,42 @@ html{scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
 @media (pointer:coarse){.locale-switcher-select{min-height:44px}.desktop-nav a{padding-block:6px}.site-footer-column a{padding-block:6px}}
 @media (pointer:coarse){.landing-v2-links a,.landing-v2-login{padding-block:6px;min-height:44px}}
 
+/* Candidate portal shell + overview (owner revamp, Dec 2026): solid fresh
+   colors, personalized identity in the header on every candidate page. */
+.cand-shell{min-height:100vh;background:#f4faf3;color:#10251d}
+.cand-header{background:#ffffff;border-bottom:1px solid rgba(20,83,45,.18);position:sticky;top:0;z-index:30;box-shadow:0 4px 18px rgba(16,55,32,.06)}
+.cand-header-inner{width:min(1160px,calc(100% - 48px));margin:0 auto;height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.cand-brand{display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:#10251d}
+.cand-logo{height:32px;width:auto}
+.cand-brand-name{font-weight:800;font-size:18px;letter-spacing:-.02em}
+.cand-brand-label{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#14532d;background:#e9f4e9;border:1px solid rgba(20,83,45,.25);border-radius:999px;padding:4px 10px}
+.cand-header-right{display:flex;align-items:center;gap:12px}
+.cand-user-chip{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px}
+.cand-avatar{width:34px;height:34px;border-radius:50%;background:#14532d;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
+.cand-user-name{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cand-nav{width:min(1160px,calc(100% - 48px));margin:0 auto;display:flex;gap:8px;padding:10px 0 14px;flex-wrap:wrap}
+.cand-nav-link{text-decoration:none;font-weight:600;font-size:14px;color:#33513f;padding:8px 16px;border-radius:999px;border:1px solid transparent}
+.cand-nav-link:hover{background:#e9f4e9}
+.cand-nav-link.active{background:#14532d;color:#ffffff}
+.cand-main{padding:28px 0 72px}
+.cand-welcome{background:linear-gradient(135deg,#14532d 0%,#0d3b21 100%);color:#ffffff;border-radius:18px;padding:30px 32px;box-shadow:0 16px 36px rgba(13,59,33,.28);margin-bottom:22px}
+.cand-welcome-title{margin:0 0 6px;font-size:clamp(26px,4vw,38px);letter-spacing:-.03em;color:#ffffff}
+.cand-welcome-sub{margin:0;font-size:16px;color:#d9ecdd}
+.cand-stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:22px}
+.cand-stat-card{background:#ffffff;border:1px solid rgba(20,83,45,.18);border-radius:14px;padding:18px;box-shadow:0 8px 22px rgba(16,55,32,.08);display:flex;flex-direction:column;gap:4px}
+.cand-stat-card strong{font-size:30px;letter-spacing:-.03em;color:#0d3b21}
+.cand-stat-card span{font-size:13px;font-weight:600;color:#66706a}
+.cand-nextstep-card{background:#ffffff;border:1px solid rgba(20,83,45,.25);border-left:6px solid #14532d;border-radius:14px;padding:20px 22px;display:flex;gap:16px;align-items:center;box-shadow:0 10px 26px rgba(16,55,32,.10);margin-bottom:22px}
+.cand-nextstep-card h2{margin:0 0 4px;font-size:19px}
+.cand-nextstep-card p{margin:0;color:#52665a}
+.cand-nextstep-card .button{margin-left:auto;flex-shrink:0}
+.cand-panel-card{background:#ffffff;border:1px solid rgba(20,83,45,.16);border-radius:14px;padding:22px;box-shadow:0 8px 22px rgba(16,55,32,.07);margin-bottom:22px}
+.cand-recent-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 4px;border-top:1px solid #e6efe7;text-decoration:none;color:#10251d}
+.cand-recent-row strong{display:block;font-size:15px}
+.cand-recent-row small{color:#66706a;font-weight:600}
+.cand-overview-cta{display:flex;align-items:center;gap:8px;font-weight:700}
+@media (max-width:760px){.cand-user-name{display:none}.cand-nextstep-card{flex-wrap:wrap}.cand-nextstep-card .button{margin-left:0;width:100%;justify-content:center}}
+
 /* Owner polish (Dec 2026): brighter surfaces, deeper logo-green accents,
    visible depth on cards, and NO dash before eyebrow labels anywhere. */
 .landing-v2-eyebrow i,.campaign-eyebrow i,.eyebrow-line{display:none!important}

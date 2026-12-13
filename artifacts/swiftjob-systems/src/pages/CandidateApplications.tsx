@@ -21,7 +21,7 @@ import {
   Smartphone,
   X,
 } from "lucide-react";
-import { SiteLayout } from "@/components/site/SiteLayout";
+import { CandidateLayout } from "@/components/CandidateLayout";
 import { format } from "date-fns";
 import { parseDateOnly } from "@/lib/utils";
 import { analyzeDevice, deviceMeta } from "@/lib/deviceGuard";
@@ -308,41 +308,21 @@ export function CandidateApplications() {
   }`;
 
   return (
-    <SiteLayout title="My Applications — SwiftJob">
-      <div className="candidate-shell">
-        <header className="candidate-header">
-          <div className="container candidate-header-inner">
-            <Link href="/" className="candidate-brand">
-              <img
-                src="/swiftjob-mark-light.png?v=supplied-20260912"
-                alt="SwiftJob"
-                className="candidate-logo"
-              />
-            </Link>
-            <div className="candidate-header-actions">
-              <span className="candidate-user">{countLabel}</span>
-              <nav className="candidate-portal-nav" aria-label="Candidate portal">
-                <Link href="/candidate/applications" className="active">Applications</Link>
-                <Link href="/candidate/profile">Profile</Link>
-                <Link href="/candidate/referrals">Referrals</Link>
-              </nav>
-              <button
-                onClick={handleLogout}
-                disabled={signingOut}
-                className="button button-ghost button-sm"
-              >
-                <ArrowLeft size={14} /> {signingOut ? "Signing out…" : "Sign out"}
-              </button>
-            </div>
-          </div>
-        </header>
-
-        <div className="candidate-main">
-          <div className="container">
+    <CandidateLayout
+      active="applications"
+      candidateName={applications[0]?.fullName}
+      email={applications[0]?.email}
+      onSignOut={handleLogout}
+    >
+      <div className="container">
             <div className="candidate-header-bar">
               <h1 className="candidate-title">My Applications</h1>
               <p className="candidate-subtitle">
-                You have {countLabel}. Tap an application to see its full
+                Welcome
+                {applications[0]?.fullName
+                  ? `, ${applications[0].fullName.split(/\s+/)[0]}`
+                  : ""}
+                . You have {countLabel}. Tap an application to see its full
                 details and your next steps.
               </p>
             </div>
@@ -418,10 +398,8 @@ export function CandidateApplications() {
                 ))}
               </div>
             )}
-          </div>
-        </div>
       </div>
-    </SiteLayout>
+    </CandidateLayout>
   );
 }
 

@@ -2182,6 +2182,9 @@ app.post("/api/admin/login", adminLoginLimiter, async (c) => {
       .setExpirationTime("1d")
       .sign(new TextEncoder().encode(JWT_SECRET));
 
+    activityRepository
+      .record({ actor: adminEmail, action: "admin.login", targetType: "admin", targetEmail: adminEmail, status: "ok" })
+      .catch((err) => console.error({ err }, "Failed to log activity"));
     return c.json({ token, user: { email: adminEmail, role: "admin" } });
   } catch (err) {
     console.error({ err }, "Admin login error");
@@ -3002,6 +3005,18 @@ app.patch("/api/admin/applications/:id/status", adminAuth, async (c) => {
       return c.json({ error: "Application not found" }, 404);
     }
 
+    logActivity(c, {
+      action: "application.status_changed",
+      targetType: "application",
+      targetId: result.application.id,
+      targetEmail: result.application.email,
+      detail: {
+        status,
+        notifyRequested: result.notification.requested,
+        notifySent: result.notification.sent,
+      },
+      status: "ok",
+    });
     console.log(
       {
         applicationId: result.application.id,
@@ -3054,6 +3069,12 @@ app.delete("/api/admin/applications/:id", adminAuth, async (c) => {
     if (!deleted) {
       return c.json({ error: "Application not found" }, 404);
     }
+    logActivity(c, {
+      action: "application.deleted",
+      targetType: "application",
+      targetId: c.req.param("id"),
+      status: "ok",
+    });
     console.log({ applicationId: c.req.param("id") }, "Application deleted");
     return c.json({ success: true, message: "Application deleted" });
   } catch (err) {
@@ -3095,6 +3116,13 @@ app.post("/api/admin/jobs", adminAuth, async (c) => {
       return c.json({ error: "Invalid request body" }, 400);
     }
     const job = await jobService.create(body);
+    logActivity(c, {
+      action: "job.created",
+      targetType: "job",
+      targetId: job.id,
+      detail: { slug: job.slug, title: job.title },
+      status: "ok",
+    });
     console.log({ jobId: job.id, slug: job.slug }, "Job created");
     return c.json({ job }, 201);
   } catch (err) {
@@ -3116,6 +3144,13 @@ app.put("/api/admin/jobs/:id", adminAuth, async (c) => {
     if (!job) {
       return c.json({ error: "Job not found" }, 404);
     }
+    logActivity(c, {
+      action: "job.updated",
+      targetType: "job",
+      targetId: job.id,
+      detail: { slug: job.slug, title: job.title, isActive: job.isActive },
+      status: "ok",
+    });
     console.log({ jobId: job.id, slug: job.slug }, "Job updated");
     return c.json({ job });
   } catch (err) {
@@ -3133,6 +3168,12 @@ app.delete("/api/admin/jobs/:id", adminAuth, async (c) => {
     if (!deleted) {
       return c.json({ error: "Job not found" }, 404);
     }
+    logActivity(c, {
+      action: "job.deleted",
+      targetType: "job",
+      targetId: c.req.param("id"),
+      status: "ok",
+    });
     console.log({ jobId: c.req.param("id") }, "Job deleted");
     return c.json({ success: true, message: "Job deleted" });
   } catch (err) {

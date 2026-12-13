@@ -181,7 +181,7 @@ export function SiteLayout({ children, title, description, noindex }: SiteLayout
             <LocaleSwitcher />
             <a
               className="nav-login"
-              href={candidateSignedIn ? "/candidate/applications" : "/login"}
+              href={candidateSignedIn ? "/candidate" : "/login"}
               data-testid="link-professionals"
               aria-label={candidateSignedIn ? "Open candidate portal" : "Sign in"}
             >
@@ -226,7 +226,7 @@ export function SiteLayout({ children, title, description, noindex }: SiteLayout
               </a>
             ))}
             <a
-              href={candidateSignedIn ? "/candidate/applications" : "/login"}
+              href={candidateSignedIn ? "/candidate" : "/login"}
               onClick={() => setMobileOpen(false)}
             >
               {candidateSignedIn ? tx("nav.myaccount") : tx("nav.signin")} <ChevronRight size={17} aria-hidden="true" />

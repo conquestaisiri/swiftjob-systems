@@ -36,6 +36,12 @@ const ACTION_LABELS: Record<string, string> = {
   "admin.content_reset": "Content reverted to defaults",
   "admin.daily_limit_updated": "Daily send limit changed",
   "download.requested": "Meeting app download requested",
+  "admin.login": "Admin signed in",
+  "application.status_changed": "Application status changed",
+  "application.deleted": "Application deleted",
+  "job.created": "Job created",
+  "job.updated": "Job updated",
+  "job.deleted": "Job deleted",
 };
 
 const PLATFORM_LABELS: Record<string, string> = {
@@ -165,7 +171,13 @@ export function ActivityAdmin({ token }: { token: string }) {
       ) : events.length === 0 ? (
         <div className="admin-empty">
           <Activity size={44} />
-          <p>No activity recorded yet.</p>
+          <p>No admin activity recorded yet.</p>
+          <p>
+            Sign-ins, application status changes, job edits and mail sends
+            you perform will appear here. Visitor events (page views,
+            applications, logins) are in the Analytics insights on the
+            Overview page.
+          </p>
         </div>
       ) : (
         <div className="admin-table-wrapper">

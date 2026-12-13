@@ -96,7 +96,7 @@ export function CandidateLogin() {
       trackClientEvent("login_success", {
         properties: { method: "password" },
       });
-      setLocation("/candidate/applications");
+      setLocation("/candidate");
     } catch (err) {
       setState("error");
       setMessage(err instanceof Error ? err.message : "Something went wrong.");

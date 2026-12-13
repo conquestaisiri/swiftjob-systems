@@ -35,6 +35,11 @@ const CandidateVerify = lazy(() =>
     default: m.CandidateVerify,
   })),
 );
+const CandidateOverviewPage = lazy(() =>
+  import("@/pages/CandidateOverview").then((m) => ({
+    default: m.CandidateOverviewPage,
+  })),
+);
 const CandidateApplications = lazy(() =>
   import("@/pages/CandidateApplications").then((m) => ({
     default: m.CandidateApplications,
@@ -230,6 +235,7 @@ function App() {
               <Route path="/" component={LandingPage} />
               <Route path="/login" component={CandidateLogin} />
               <Route path="/login/confirm" component={CandidateVerify} />
+              <Route path="/candidate" component={CandidateOverviewPage} />
               <Route
                 path="/candidate/applications"
                 component={CandidateApplications}
