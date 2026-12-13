@@ -31,6 +31,7 @@ const REQUIRED_TABLES = [
   "employers",
   "billing_orders",
   "analytics_events",
+  "saved_jobs",
 ] as const;
 
 const REQUIRED_COLUMNS = [

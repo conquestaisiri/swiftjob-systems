@@ -17,6 +17,7 @@ import {
   candidateReferralLinks,
   candidateReferrals,
   emailUnsubscriptions,
+  savedJobs,
 } from "./schema";
 import {
   eq,
@@ -1784,5 +1785,43 @@ export const campaignRepository = {
       applicationsProcessed: (appsRow?.n ?? 0) + (refsRow?.n ?? 0),
       countriesReached: countries.size,
     };
+  },
+};
+
+export const savedJobsRepository = {
+  async listForCandidate(email: string) {
+    const normalized = email.trim().toLowerCase();
+    return getDb()
+      .select()
+      .from(savedJobs)
+      .where(eq(savedJobs.candidateEmail, normalized))
+      .orderBy(desc(savedJobs.createdAt));
+  },
+  async add(email: string, jobSlug: string, title: string) {
+    const normalized = email.trim().toLowerCase();
+    const [row] = await getDb()
+      .insert(savedJobs)
+      .values({
+        candidateEmail: normalized,
+        jobSlug,
+        title: title.trim().slice(0, 300),
+      })
+      .onConflictDoUpdate({
+        target: [savedJobs.candidateEmail, savedJobs.jobSlug],
+        set: { title: title.trim().slice(0, 300), updatedAt: new Date() },
+      })
+      .returning();
+    return row;
+  },
+  async remove(email: string, jobSlug: string) {
+    const normalized = email.trim().toLowerCase();
+    await getDb()
+      .delete(savedJobs)
+      .where(
+        and(
+          eq(savedJobs.candidateEmail, normalized),
+          eq(savedJobs.jobSlug, jobSlug),
+        ),
+      );
   },
 };

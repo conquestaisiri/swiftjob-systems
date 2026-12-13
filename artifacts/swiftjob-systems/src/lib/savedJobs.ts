@@ -196,6 +196,7 @@ export function toggleSavedJob(slug: string, title: string): boolean {
     const next = current.filter((job) => job.slug !== cleanSlug);
     persist(next);
     dispatchChange(next);
+    syncToggleToServer(cleanSlug, false);
     return false;
   }
   const cleanTitle =
@@ -208,6 +209,7 @@ export function toggleSavedJob(slug: string, title: string): boolean {
   const next = [entry, ...current].slice(0, MAX_SAVED_JOBS);
   persist(next);
   dispatchChange(next);
+  syncToggleToServer(cleanSlug, true, cleanTitle);
   return true;
 }
 
@@ -301,10 +303,91 @@ export function subscribeSavedJobs(
   }
   listeners.add(listener);
   attachWindowListeners();
+  if (!serverSyncStarted) {
+    serverSyncStarted = true;
+    void syncSavedJobsFromServer();
+  }
   return () => {
     listeners.delete(listener);
     detachWindowListenersIfIdle();
   };
+}
+
+// --- Account sync (signed-in candidates) ---
+// When a candidate_token exists, saves also persist server-side via
+// /api/candidate/saved-jobs so they follow the account across devices.
+// Anonymous saves stay device-local; on first signed-in sync, local-only
+// saves are uploaded (migrated) and server entries win for shared slugs.
+
+const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
+let serverSyncStarted = false;
+
+function authToken(): string | null {
+  try {
+    return window.localStorage.getItem("candidate_token");
+  } catch {
+    return null;
+  }
+}
+
+function syncToggleToServer(slug: string, saved: boolean, title?: string): void {
+  const token = authToken();
+  if (!token || typeof window === "undefined") return;
+  const headers = { Authorization: `Bearer ${token}` };
+  void (async () => {
+    try {
+      if (saved) {
+        await fetch(`${API_BASE}/api/candidate/saved-jobs`, {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ jobSlug: slug, title: title ?? slug }),
+        });
+      } else {
+        await fetch(
+          `${API_BASE}/api/candidate/saved-jobs/${encodeURIComponent(slug)}`,
+          { method: "DELETE", headers },
+        );
+      }
+    } catch {
+      // Offline/blocked: local copy stays authoritative for this session.
+    }
+  })();
+}
+
+export async function syncSavedJobsFromServer(): Promise<void> {
+  const token = authToken();
+  if (!token || typeof window === "undefined") return;
+  try {
+    const res = await fetch(`${API_BASE}/api/candidate/saved-jobs`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return;
+    const data = (await res.json()) as { savedJobs?: unknown };
+    const serverJobs = sanitizeList(data.savedJobs);
+    const local = loadSavedJobs();
+    const serverSlugs = new Set(serverJobs.map((j) => j.slug));
+    const localOnly = local.filter((j) => !serverSlugs.has(j.slug));
+    const merged = sanitizeList([...serverJobs, ...localOnly]);
+    persist(merged);
+    dispatchChange(merged);
+    // Migrate anonymous local saves into the account (best-effort).
+    for (const job of localOnly) {
+      try {
+        await fetch(`${API_BASE}/api/candidate/saved-jobs`, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ jobSlug: job.slug, title: job.title }),
+        });
+      } catch {
+        // Keep the local copy; a later sync will retry.
+      }
+    }
+  } catch {
+    // Network unavailable: local state remains.
+  }
 }
 
 // Spec-name aliases (load / list / toggle / clear / subscribe) so callers

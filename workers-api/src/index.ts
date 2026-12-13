@@ -70,6 +70,7 @@ import {
   activityRepository,
   campaignRepository,
   candidateRepository,
+  savedJobsRepository,
   type FootprintSummary,
 } from "./repositories";
 import type { Application } from "./schema";
@@ -3506,6 +3507,53 @@ app.get("/api/candidate/profile", candidateAuth, async (c) => {
   } catch (err) {
     console.error({ err }, "Failed to retrieve candidate profile");
     return c.json({ error: "Failed to retrieve profile" }, 500);
+  }
+});
+
+app.get("/api/candidate/saved-jobs", candidateAuth, async (c) => {
+  try {
+    const rows = await savedJobsRepository.listForCandidate(c.get("user").email);
+    return c.json({
+      savedJobs: rows.map((r) => ({
+        slug: r.jobSlug,
+        title: r.title,
+        savedAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : String(r.createdAt),
+      })),
+    });
+  } catch (err) {
+    console.error({ err }, "Failed to list saved jobs");
+    return c.json({ error: "Failed to list saved jobs" }, 500);
+  }
+});
+
+const savedJobSchema = z.object({
+  jobSlug: z.string().trim().min(1).max(120),
+  title: z.string().trim().max(300).optional().default(""),
+});
+
+app.post("/api/candidate/saved-jobs", candidateAuth, async (c) => {
+  try {
+    const parsed = savedJobSchema.safeParse(await parseJson(c));
+    if (!parsed.success) return c.json({ error: "Invalid saved job" }, 400);
+    const row = await savedJobsRepository.add(
+      c.get("user").email,
+      parsed.data.jobSlug,
+      parsed.data.title,
+    );
+    return c.json({ savedJob: { slug: row.jobSlug, title: row.title } }, 201);
+  } catch (err) {
+    console.error({ err }, "Failed to save job");
+    return c.json({ error: "Failed to save job" }, 500);
+  }
+});
+
+app.delete("/api/candidate/saved-jobs/:slug", candidateAuth, async (c) => {
+  try {
+    await savedJobsRepository.remove(c.get("user").email, c.req.param("slug"));
+    return c.json({ success: true });
+  } catch (err) {
+    console.error({ err }, "Failed to remove saved job");
+    return c.json({ error: "Failed to remove saved job" }, 500);
   }
 });
 

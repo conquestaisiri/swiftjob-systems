@@ -623,3 +623,32 @@ export type TechCheckToken = typeof techCheckTokens.$inferSelect;
 export type CreateTechCheckTokenInput = typeof techCheckTokens.$inferInsert;
 export type CandidateAccount = typeof candidateAccounts.$inferSelect;
 export type CreateCandidateAccountInput = typeof candidateAccounts.$inferInsert;
+
+export const savedJobs = pgTable(
+  "saved_jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    candidateEmail: text("candidate_email").notNull(),
+    jobSlug: text("job_slug").notNull(),
+    title: text("title").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    candidateSlugIdx: uniqueIndex("idx_saved_jobs_candidate_slug").on(
+      table.candidateEmail,
+      table.jobSlug,
+    ),
+    candidateCreatedIdx: index("idx_saved_jobs_candidate_created").on(
+      table.candidateEmail,
+      table.createdAt.desc(),
+    ),
+  }),
+);
+
+export type SavedJob = typeof savedJobs.$inferSelect;
+export type CreateSavedJobInput = typeof savedJobs.$inferInsert;
