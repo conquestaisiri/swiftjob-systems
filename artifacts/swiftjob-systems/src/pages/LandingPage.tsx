@@ -109,6 +109,19 @@ export function LandingPage() {
       window.removeEventListener("storage", sync);
     };
   }, []);
+  useEffect(() => {
+    // Cross-page anchors (/#process, /#contact) land here: scroll to the
+    // target after mount instead of staying at the top of the page.
+    const hash = window.location.hash;
+    if (!hash) return undefined;
+    const byId = () => document.getElementById(hash.slice(1));
+    if (byId()) {
+      byId()?.scrollIntoView();
+      return undefined;
+    }
+    const retry = window.setTimeout(() => byId()?.scrollIntoView(), 350);
+    return () => window.clearTimeout(retry);
+  }, []);
   const tx = (key: Parameters<typeof translate>[1]) => translate(lang, key);
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [keyword, setKeyword] = useState("");

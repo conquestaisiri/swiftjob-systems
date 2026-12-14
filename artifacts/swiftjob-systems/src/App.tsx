@@ -9,7 +9,7 @@ import {
   Router as WouterRouter,
   useLocation,
 } from "wouter";
-import { LOCALE_CHANGE_EVENT } from "@/lib/locale";
+import { getStoredLanguage, LOCALE_CHANGE_EVENT } from "@/lib/locale";
 import { trackClientEvent, trackLocaleChange } from "@/lib/tracking";
 import { initAnalyticsBridge } from "@/lib/analyticsBridge";
 // AdminLayout is lazy (see const below) so the admin shell CSS/JS stays
@@ -196,6 +196,24 @@ function PageViewTracker() {
 function App() {
   // Bridge window events (e.g. sj-job-saved) into first-party analytics.
   useEffect(() => initAnalyticsBridge(), []);
+  // Keep <html lang/dir> in sync on every route (some pages bypass
+  // SiteLayout entirely: landing, candidate portal, admin).
+  useEffect(() => {
+    const rtl = ["ar", "he", "fa", "ur", "ps", "sd", "ku", "dv", "yi"];
+    const syncDocumentLanguage = () => {
+      const base =
+        getStoredLanguage().split(/[-_]/)[0]?.toLowerCase() ?? "en";
+      document.documentElement.lang = base;
+      document.documentElement.dir = rtl.includes(base) ? "rtl" : "ltr";
+    };
+    syncDocumentLanguage();
+    window.addEventListener(LOCALE_CHANGE_EVENT, syncDocumentLanguage);
+    window.addEventListener("storage", syncDocumentLanguage);
+    return () => {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, syncDocumentLanguage);
+      window.removeEventListener("storage", syncDocumentLanguage);
+    };
+  }, []);
   // Bridge locale changes into first-party analytics. currency_changed is
   // also fired (with the currency derived from the new locale) so the
   // recorded event matches the Legal analytics disclosure.

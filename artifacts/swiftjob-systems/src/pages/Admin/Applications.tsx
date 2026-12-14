@@ -29,11 +29,11 @@ import { TRACKS, type AssessmentTrack } from "@/lib/assessmentTracks";
 import { formatSystemSpecEntries, getTechCheckSpecs } from "@/lib/systemSpecs";
 
 const STATUS_COLORS: Record<string, string> = {
-  New: "#6366f1",
-  Reviewing: "#f59e0b",
-  Shortlisted: "#10b981",
-  Rejected: "#ef4444",
-  Hired: "#22c55e",
+  New: "#4338ca",
+  Reviewing: "#b45309",
+  Shortlisted: "#047857",
+  Rejected: "#b91c1c",
+  Hired: "#15803d",
 };
 
 const ASSESSMENT_STATUS_COLORS: Record<string, string> = {

@@ -597,8 +597,11 @@ export function JobPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) {
-      const firstError = document.querySelector(".field-error");
-      firstError?.scrollIntoView({ behavior: "smooth", block: "center" });
+      // Wait for React to commit the error spans before querying them.
+      window.requestAnimationFrame(() => {
+        const firstError = document.querySelector(".field-error");
+        firstError?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
       return;
     }
 
@@ -1118,6 +1121,7 @@ export function JobPage() {
                         {c}
                       </option>
                     ))}
+                    <option value="Other">Other</option>
                   </select>
                   {errors.country && (
                     <span className="field-error">
@@ -1159,6 +1163,7 @@ export function JobPage() {
                         {t}
                       </option>
                     ))}
+                    <option value="Other">Other</option>
                   </select>
                   {errors.timezone && (
                     <span className="field-error">
@@ -1176,7 +1181,22 @@ export function JobPage() {
                     value={form.linkedinUrl}
                     onChange={set("linkedinUrl")}
                     placeholder="https://linkedin.com/in/yourprofile"
+                    aria-invalid={errors.linkedinUrl ? true : undefined}
+                    aria-describedby={
+                      errors.linkedinUrl
+                        ? "application-linkedin-error"
+                        : undefined
+                    }
+                    className={errors.linkedinUrl ? "has-error" : ""}
                   />
+                  {errors.linkedinUrl && (
+                    <span
+                      className="field-error"
+                      id="application-linkedin-error"
+                    >
+                      <AlertCircle size={12} /> {errors.linkedinUrl}
+                    </span>
+                  )}
                 </div>
                 <div className="app-field">
                   <label htmlFor="application-portfolio">
@@ -1188,7 +1208,22 @@ export function JobPage() {
                     value={form.portfolioUrl}
                     onChange={set("portfolioUrl")}
                     placeholder="https://yourwebsite.com"
+                    aria-invalid={errors.portfolioUrl ? true : undefined}
+                    aria-describedby={
+                      errors.portfolioUrl
+                        ? "application-portfolio-error"
+                        : undefined
+                    }
+                    className={errors.portfolioUrl ? "has-error" : ""}
                   />
+                  {errors.portfolioUrl && (
+                    <span
+                      className="field-error"
+                      id="application-portfolio-error"
+                    >
+                      <AlertCircle size={12} /> {errors.portfolioUrl}
+                    </span>
+                  )}
                 </div>
               </div>
 

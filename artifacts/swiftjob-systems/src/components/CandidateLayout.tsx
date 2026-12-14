@@ -40,9 +40,14 @@ export function CandidateLayout({
   onSignOut: () => void;
   children: ReactNode;
 }) {
+  const emailDisplayName = email
+    ? email.split("@")[0].replace(/[._-]+/g, " ").trim()
+    : "";
   const displayName =
     candidateName?.trim() ||
-    (email ? email.split("@")[0].replace(/[._-]+/g, " ").trim() : "");
+    (emailDisplayName
+      ? emailDisplayName.charAt(0).toUpperCase() + emailDisplayName.slice(1)
+      : "");
   const firstName = displayName.split(/\s+/)[0] ?? "";
 
   return (

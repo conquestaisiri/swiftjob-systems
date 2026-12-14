@@ -65,7 +65,7 @@ interface DraftSave {
 }
 
 export function AssessmentPage() {
-  const { status: deviceStatus } = useDeviceGuard();
+  const { status: deviceStatus, recheck: recheckDevice } = useDeviceGuard();
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const applicationId = params.get("id") ?? "";
   const email = params.get("email") ?? "";
@@ -84,8 +84,10 @@ export function AssessmentPage() {
   const pendingDraftSaveRef = useRef<DraftSave | null>(null);
   const draftSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const draftRetryRef = useRef(0);
+  const submitErrorRef = useRef<HTMLDivElement | null>(null);
   const [submitError, setSubmitError] = useState("");
   const [draftSaveError, setDraftSaveError] = useState(false);
+  const [draftSaving, setDraftSaving] = useState(false);
   const [result, setResult] = useState<{
     score: number;
     maxScore: number;
@@ -93,8 +95,24 @@ export function AssessmentPage() {
   } | null>(null);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
+    if (
+      step === "intro" ||
+      step === "done" ||
+      step === "locked" ||
+      step === "error"
+    ) {
+      window.scrollTo(0, 0);
+    }
   }, [step]);
+
+  useEffect(() => {
+    if (submitError) {
+      submitErrorRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [submitError]);
 
   useEffect(() => {
     let cancelled = false;
@@ -201,6 +219,7 @@ export function AssessmentPage() {
     draftSaveQueueRef.current = draftSaveQueueRef.current
       .catch(() => undefined)
       .then(async () => {
+        setDraftSaving(true);
         try {
           const res = await fetch(
             `${API_BASE}/api/assessments/${encodeURIComponent(applicationId)}/draft`,
@@ -219,6 +238,7 @@ export function AssessmentPage() {
           if (!res.ok) throw new Error(`Draft save failed (${res.status})`);
           draftRetryRef.current = 0;
           setDraftSaveError(false);
+          setDraftSaving(false);
         } catch {
           // Keep the draft queued with bounded retries instead of dropping
           // it silently; the session copy remains as a second safety net.
@@ -235,6 +255,7 @@ export function AssessmentPage() {
               if (pending) void enqueueDraftSave(pending);
             }, 2000);
           } else {
+            setDraftSaving(false);
             setDraftSaveError(true);
           }
         }
@@ -493,6 +514,17 @@ export function AssessmentPage() {
             <p className="assessment-lead" style={{ textAlign: "center" }}>
               {message}
             </p>
+            {deviceStatus === "checking" && (
+              <div className="assessment-actions" style={{ justifyContent: "center" }}>
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={recheckDevice}
+                >
+                  Recheck this device
+                </button>
+              </div>
+            )}
             {deviceStatus === "mobile" && (
               <div className="assessment-actions" style={{ justifyContent: "center" }}>
                 <a href="/candidate/applications" className="button button-blue">
@@ -520,10 +552,20 @@ export function AssessmentPage() {
             </h1>
             <p className="assessment-lead">{loadError}</p>
             <div className="assessment-actions">
-              <a href="/login" className="button button-blue">
+              <button
+                type="button"
+                className="button button-blue"
+                onClick={() => window.location.reload()}
+              >
+                Try again
+              </button>
+              <a
+                href={`/login?email=${encodeURIComponent(email)}`}
+                className="button button-outline"
+              >
                 Sign in to your candidate portal <ArrowRight size={16} />
               </a>
-              <a href="/careers" className="button button-blue">
+              <a href="/careers" className="button button-outline">
                 <ArrowLeft size={16} /> Back to positions
               </a>
             </div>
@@ -558,9 +600,9 @@ export function AssessmentPage() {
             <div className="assessment-eyebrow">NEXT STAGE</div>
             <h1 className="assessment-heading">Your application is under review</h1>
             <p className="assessment-lead">
-              Your technical check is saved. The role-specific assessment will
-              unlock here if the recruitment team advances your application.
-              We’ll email you when there is an update.
+              Your technical check is saved. The role-specific assessment is
+              not available right now. If your application advances, the
+              assessment will appear here in your candidate portal.
             </p>
             <div className="assessment-actions">
               <a href="/candidate/applications" className="button button-blue">View my applications</a>
@@ -863,7 +905,14 @@ export function AssessmentPage() {
               {answered} of {config.questions.length} questions answered
             </span>
           </div>
-          <div className="assessment-progress-track">
+          <div
+            className="assessment-progress-track"
+            role="progressbar"
+            aria-label="Assessment progress"
+            aria-valuemin={0}
+            aria-valuemax={config.questions.length}
+            aria-valuenow={answered}
+          >
             <div
               className="assessment-progress-fill"
               style={{ width: `${progress}%` }}
@@ -887,6 +936,8 @@ export function AssessmentPage() {
                     <button
                       key={oi}
                       type="button"
+                      disabled={step === "submitting"}
+                      aria-pressed={selected}
                       className={`assessment-option${selected ? " is-selected" : ""}`}
                       onClick={() => saveProgress({ ...answers, [q.id]: oi })}
                     >
@@ -910,6 +961,7 @@ export function AssessmentPage() {
             </p>
             <textarea
               className="assessment-textarea"
+              disabled={step === "submitting"}
               value={scenario}
               onChange={(e) => {
                 const nextScenario = e.target.value;
@@ -917,7 +969,7 @@ export function AssessmentPage() {
                 try {
                   sessionStorage.setItem(
                     `swiftjob_assessment_${applicationId}`,
-                    JSON.stringify({ mcq: answers, scenario: nextScenario }),
+                    JSON.stringify({ mcq: answers, scenario: nextScenario, savedAt: Date.now() }),
                   );
                 } catch {
                   // Non-critical.
@@ -930,13 +982,45 @@ export function AssessmentPage() {
           </div>
 
           {submitError && (
-            <div className="assessment-submit-error">{submitError}</div>
+            <div
+              ref={submitErrorRef}
+              tabIndex={-1}
+              role="alert"
+              className="assessment-submit-error"
+            >
+              {submitError}
+            </div>
+          )}
+
+          {draftSaving && (
+            <div
+              className="assessment-draft-status"
+              role="status"
+              aria-live="polite"
+            >
+              Saving your progress…
+            </div>
           )}
 
           {draftSaveError && (
-            <div className="assessment-submit-error" role="status">
+            <div className="assessment-submit-error" role="alert">
               Your progress could not be saved just now — your answers are
-              kept on this device and will retry automatically.
+              kept on this device.{" "}
+              <button
+                type="button"
+                className="button button-outline button-sm"
+                onClick={() => {
+                  draftRetryRef.current = 0;
+                  setDraftSaveError(false);
+                  void enqueueDraftSave({
+                    answers,
+                    scenario,
+                    systemCheck: precheckRef.current ?? {},
+                  });
+                }}
+              >
+                Retry save
+              </button>
             </div>
           )}
 

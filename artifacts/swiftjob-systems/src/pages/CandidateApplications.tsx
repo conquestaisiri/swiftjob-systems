@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { CandidateLayout } from "@/components/CandidateLayout";
-import { revokeCandidateSession } from "@/lib/candidateAuth";
+import { candidateEmailFromToken, revokeCandidateSession } from "@/lib/candidateAuth";
 import { format } from "date-fns";
 import { parseDateOnly } from "@/lib/utils";
 import { analyzeDevice, deviceMeta } from "@/lib/deviceGuard";
@@ -306,7 +306,7 @@ export function CandidateApplications() {
     <CandidateLayout
       active="applications"
       candidateName={applications[0]?.fullName}
-      email={applications[0]?.email}
+      email={applications[0]?.email ?? candidateEmailFromToken(token) ?? undefined}
       onSignOut={handleLogout}
     >
       <div className="container">

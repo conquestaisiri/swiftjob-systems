@@ -46,7 +46,7 @@ export async function createHarness() {
   const pending = [];
   let requestNumber = 0;
   async function request(route, { method = 'GET', body, rawBody, token, cookie, headers: extraHeaders = {} } = {}) {
-    const headers = { 'cf-connecting-ip': '192.0.2.' + (++requestNumber % 250 + 1) };
+    const headers = { 'cf-connecting-ip': '192.0.2.' + (++requestNumber % 250 + 1), 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36' };
     // Node's Request omits Content-Length for FormData (browsers always send
     // it); serialize explicitly so length-guarded routes see a real header.
     const isForm = body instanceof FormData;

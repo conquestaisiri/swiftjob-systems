@@ -126,12 +126,16 @@ export function CandidateLogin() {
             </p>
           </div>
 
-          {/* Mode switch */}
-          <div className="auth-mode-row" role="tablist">
+          {/* Mode switch (toggle buttons — only one form is mounted at a
+              time, so a full tab pattern would be dishonest here) */}
+          <div
+            className="auth-mode-row"
+            hidden={state === "success" && mode === "magic"}
+          >
             <button
               type="button"
-              role="tab"
-              aria-selected={mode === "magic"}
+              aria-pressed={mode === "magic"}
+              disabled={state === "submitting"}
               className={`auth-mode-btn${mode === "magic" ? " active" : ""}`}
               onClick={() => {
                 setMode("magic");
@@ -143,8 +147,8 @@ export function CandidateLogin() {
             </button>
             <button
               type="button"
-              role="tab"
-              aria-selected={mode === "password"}
+              aria-pressed={mode === "password"}
+              disabled={state === "submitting"}
               className={`auth-mode-btn${mode === "password" ? " active" : ""}`}
               onClick={() => {
                 setMode("password");
@@ -161,7 +165,7 @@ export function CandidateLogin() {
               <div className="success-icon">
                 <CheckCircle size={48} strokeWidth={1.5} />
               </div>
-              <h2>Check your inbox</h2>
+              <h2 tabIndex={-1} autoFocus>Check your inbox</h2>
               <p>{message}</p>
               <p className="auth-hint">
                 The link expires in 15 minutes and can only be used once. If
@@ -176,7 +180,7 @@ export function CandidateLogin() {
                 {/* Plain anchor (not wouter Link): a full reload remounts the
                     form and security check, so a resend works cleanly. */}
                 <a
-                  href={`/login?email=${encodeURIComponent(email.trim())}`}
+                  href={`/login?email=${encodeURIComponent(email.trim())}${cameFromApplication ? "&from=application" : ""}`}
                   className="button button-outline"
                 >
                   Request a new link <ArrowUpRight size={16} />
@@ -191,7 +195,12 @@ export function CandidateLogin() {
               aria-busy={state === "submitting"}
             >
               {state === "error" && (
-                <div className="auth-error" role="alert" aria-live="assertive">
+                <div
+                  id="auth-error"
+                  className="auth-error"
+                  role="alert"
+                  aria-live="assertive"
+                >
                   <AlertCircle size={18} />
                   <span>{message}</span>
                 </div>
@@ -217,6 +226,10 @@ export function CandidateLogin() {
                     placeholder="you@example.com"
                     autoComplete="email"
                     required
+                    aria-invalid={state === "error" || undefined}
+                    aria-describedby={
+                      state === "error" ? "auth-error" : undefined
+                    }
                     disabled={state === "submitting"}
                     className={state === "error" ? "has-error" : ""}
                   />
@@ -270,7 +283,12 @@ export function CandidateLogin() {
               aria-busy={state === "submitting"}
             >
               {state === "error" && (
-                <div className="auth-error" role="alert" aria-live="assertive">
+                <div
+                  id="auth-error"
+                  className="auth-error"
+                  role="alert"
+                  aria-live="assertive"
+                >
                   <AlertCircle size={18} />
                   <span>{message}</span>
                 </div>
@@ -289,6 +307,10 @@ export function CandidateLogin() {
                     placeholder="you@example.com"
                     autoComplete="email"
                     required
+                    aria-invalid={state === "error" || undefined}
+                    aria-describedby={
+                      state === "error" ? "auth-error" : undefined
+                    }
                     disabled={state === "submitting"}
                     className={state === "error" ? "has-error" : ""}
                   />
@@ -307,6 +329,10 @@ export function CandidateLogin() {
                     placeholder="Your portal password"
                     autoComplete="current-password"
                     required
+                    aria-invalid={state === "error" || undefined}
+                    aria-describedby={
+                      state === "error" ? "auth-error" : undefined
+                    }
                     disabled={state === "submitting"}
                     className={state === "error" ? "has-error" : ""}
                   />
@@ -335,7 +361,11 @@ export function CandidateLogin() {
                 <button
                   type="button"
                   className="auth-linklike"
-                  onClick={() => setMode("magic")}
+                  onClick={() => {
+                    setMode("magic");
+                    setState("idle");
+                    setMessage("");
+                  }}
                 >
                   Email link
                 </button>{" "}

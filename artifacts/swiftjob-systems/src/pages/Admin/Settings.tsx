@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Plus, Save } from "lucide-react";
 import { adminFetch, getAdminToken } from "@/lib/adminApi";
 
@@ -94,6 +94,17 @@ export function Settings() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
+  const savedNoticeTimerRef = useRef<number | null>(null);
+  const flashSavedNotice = (text: string) => {
+    setSavedNotice(text);
+    if (savedNoticeTimerRef.current !== null) {
+      window.clearTimeout(savedNoticeTimerRef.current);
+    }
+    savedNoticeTimerRef.current = window.setTimeout(
+      () => setSavedNotice(""),
+      2500,
+    );
+  };
   const [sendStatus, setSendStatus] = useState<SendStatus | null>(null);
   const [limitInput, setLimitInput] = useState("");
   const [savingLimit, setSavingLimit] = useState(false);
@@ -157,8 +168,7 @@ export function Settings() {
         const statusData = await statusRes.json();
         setSendStatus(statusData.status ?? null);
       }
-      setSavedNotice("Daily send limit saved.");
-      window.setTimeout(() => setSavedNotice(""), 2500);
+      flashSavedNotice("Daily send limit saved.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save limit");
     } finally {
@@ -187,10 +197,22 @@ export function Settings() {
         method: "PUT",
         body: JSON.stringify({ content }),
       });
+      const submittedContent = { ...content };
       const data = await res.json();
-      setContent((prev) => ({ ...prev, ...(data.content ?? {}) }));
-      setSavedNotice("Next step defaults saved.");
-      window.setTimeout(() => setSavedNotice(""), 2500);
+      // Merge the server echo only into fields the admin has not edited
+      // while the save was in flight, so typing is never clobbered.
+      setContent((prev) => {
+        const next = { ...prev };
+        for (const [key, value] of Object.entries(
+          (data.content ?? {}) as Record<string, string>,
+        )) {
+          if (prev[key] === submittedContent[key]) {
+            next[key] = value;
+          }
+        }
+        return next;
+      });
+      flashSavedNotice("Next step defaults saved.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save content");
     } finally {
@@ -258,7 +280,8 @@ export function Settings() {
           <div className="settings-gauge">
             <span>
               Sent today: <strong>{sendStatus.sentToday}</strong> · Remaining:{" "}
-              <strong>{sendStatus.remaining}</strong>
+              <strong>{sendStatus.remaining}</strong> of{" "}
+              <strong>{sendStatus.dailyLimit}</strong>
             </span>
             <div className="overview-progress-track">
               <div
@@ -275,6 +298,8 @@ export function Settings() {
             type="number"
             min={1}
             max={100000}
+            disabled={savingLimit || !loaded}
+            style={{ paddingLeft: 12 }}
             value={limitInput}
             onChange={(e) => setLimitInput(e.target.value)}
             className="filter-input settings-number"
@@ -313,6 +338,7 @@ export function Settings() {
               {field.textarea ? (
                 <textarea
                   id={`next-step-${field.key}`}
+                  disabled={savingContent}
                   value={content[field.key] ?? ""}
                   onChange={(e) =>
                     setContent((prev) => ({
@@ -325,6 +351,7 @@ export function Settings() {
               ) : (
                 <input
                   id={`next-step-${field.key}`}
+                  disabled={savingContent}
                   type={field.key === "nextStepDelay" ? "number" : "text"}
                   min={field.key === "nextStepDelay" ? 5 : undefined}
                   max={field.key === "nextStepDelay" ? 300 : undefined}

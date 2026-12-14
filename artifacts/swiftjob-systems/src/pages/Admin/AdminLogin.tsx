@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { AlertCircle, Loader2 } from "lucide-react";
-import { API_BASE, setAdminToken } from "@/lib/adminApi";
+import { API_BASE, getAdminToken, setAdminToken } from "@/lib/adminApi";
 import { useTurnstile } from "@/lib/turnstile";
 
 export function AdminLogin() {
@@ -11,6 +11,17 @@ export function AdminLogin() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const turnstile = useTurnstile();
+
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = "Admin sign in — SwiftJob";
+    if (getAdminToken()) {
+      navigate("/admin");
+    }
+    return () => {
+      document.title = previousTitle;
+    };
+  }, [navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -1029,11 +1029,12 @@ function PickerModal({
             </button>
             <button
               type="button"
-              disabled={selected.size === 0}
+              disabled={filtered.filter((i) => selected.has(i.id)).length === 0}
               onClick={() => onAdd(filtered.filter((i) => selected.has(i.id)))}
               className="button button-blue"
             >
-              <UsersRound size={15} /> Add {selected.size} to recipients
+              <UsersRound size={15} /> Add{" "}
+              {filtered.filter((i) => selected.has(i.id)).length} to recipients
             </button>
           </div>
         </div>

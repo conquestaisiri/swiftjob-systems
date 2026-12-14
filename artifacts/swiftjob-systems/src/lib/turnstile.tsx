@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * Cloudflare Turnstile integration.
@@ -65,8 +65,9 @@ export interface TurnstileState {
   token: string | null;
   /** True when the widget script could not load (blocked network/adblock). */
   failed: boolean;
-  /** Attach to a div where the widget should render. */
-  ref: React.RefObject<HTMLDivElement | null>;
+  /** Attach to a div where the widget should render (callback ref: the
+   * container may unmount/remount, e.g. login mode switches). */
+  ref: React.RefCallback<HTMLDivElement>;
   /** Reset the widget (e.g. after a failed submit). */
   reset: () => void;
 }
@@ -74,41 +75,59 @@ export interface TurnstileState {
 export function useTurnstile(): TurnstileState {
   const [token, setToken] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const ref = useRef<HTMLDivElement | null>(null);
+  const [scriptReady, setScriptReady] = useState(false);
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const widgetId = useRef<string | null>(null);
+
+  // Callback ref: consumers may unmount/remount the container (e.g. the
+  // candidate login Email-link/Password mode switch), so rendering must
+  // follow the element instead of a one-shot mount effect.
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    setContainer(el);
+  }, []);
 
   useEffect(() => {
     if (!TURNSTILE_SITE_KEY) return;
     let disposed = false;
-
     loadTurnstileScript().then(() => {
       if (disposed) return;
-      if (!ref.current || !window.turnstile) {
+      if (window.turnstile) {
+        setScriptReady(true);
+      } else {
         setFailed(true);
-        return;
       }
-      widgetId.current = window.turnstile.render(ref.current, {
-        sitekey: TURNSTILE_SITE_KEY,
-        theme: "light",
-        size: "normal",
-        callback: (t: string) => setToken(t),
-        "expired-callback": () => setToken(null),
-        "error-callback": () => setToken(null),
-      });
     });
-
     return () => {
       disposed = true;
-      if (widgetId.current && window.turnstile) {
-        try {
-          window.turnstile.remove(widgetId.current);
-        } catch {
-          /* best-effort cleanup */
-        }
-      }
-      widgetId.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!scriptReady || !container || !window.turnstile) return;
+    const compact =
+      container.clientWidth > 0
+        ? container.clientWidth < 320
+        : window.matchMedia("(max-width: 480px)").matches;
+    const id = window.turnstile.render(container, {
+      sitekey: TURNSTILE_SITE_KEY,
+      theme: "light",
+      size: compact ? "compact" : "normal",
+      callback: (t: string) => setToken(t),
+      "expired-callback": () => setToken(null),
+      "error-callback": () => setToken(null),
+    });
+    widgetId.current = id;
+    return () => {
+      try {
+        window.turnstile?.remove(id);
+      } catch {
+        /* best-effort cleanup */
+      }
+      if (widgetId.current === id) {
+        widgetId.current = null;
+      }
+    };
+  }, [scriptReady, container]);
 
   const reset = () => {
     setToken(null);

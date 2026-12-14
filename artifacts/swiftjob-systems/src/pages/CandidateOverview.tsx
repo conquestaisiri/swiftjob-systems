@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ArrowRight, Briefcase, ClipboardCheck, Loader2 } from "lucide-react";
 import { CandidateLayout } from "@/components/CandidateLayout";
-import { revokeCandidateSession } from "@/lib/candidateAuth";
+import { candidateEmailFromToken, revokeCandidateSession } from "@/lib/candidateAuth";
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
 
@@ -116,7 +116,8 @@ export function CandidateOverviewPage() {
   const displayName =
     profile?.fullName?.trim() || applications[0]?.email.split("@")[0] || "there";
   const firstName = displayName.split(/\s+/)[0] || "there";
-  const email = applications[0]?.email;
+  const email =
+    applications[0]?.email ?? candidateEmailFromToken(token) ?? undefined;
   const awaitingAction = applications.filter(needsAction);
   const inReview = applications.filter(
     (a) => a.status === "New" || a.status === "Reviewing",

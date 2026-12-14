@@ -10498,3 +10498,25 @@ body,.site-shell{background:#ffffff}
 .landing-v2-category,.job-card,.candidate-panel,.card-block{box-shadow:0 10px 30px rgba(16,55,32,.10),0 2px 8px rgba(16,55,32,.06);border:1px solid rgba(20,83,45,.16)}
 .landing-v2-split{background:#f4faf3}
 .success-hero-band{background:#0d3b21}
+.admin-alert-ok{background:#e9f6ee;border:1px solid #bfe3cd;color:#14532d}
+@media (max-width:560px){.auth-shell{padding:40px 16px 48px}.auth-card{padding:28px 20px}.input-wrapper input{font-size:16px}.turnstile-row{flex-direction:column;align-items:flex-start}.auth-mode-btn{min-height:44px}.auth-footer .text-link{display:inline-flex;align-items:center;min-height:44px}}
+.admin-shell .button-outline{background:#ffffff!important;color:#10251d!important;border:1px solid #c3d2c7!important}
+.admin-shell .modal-delete{background:#ffffff!important;color:#b91c1c!important;border:1px solid #fecaca!important}
+.admin-shell .modal-delete:hover{background:#fef2f2!important}
+.status-badge{border:1px solid transparent;gap:6px}
+.status-dot{display:inline-block;width:8px;height:8px;border-radius:999px;flex:none}
+.candidate-header-bar{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.cand-shell .button-outline{background:#ffffff;color:#10251d;border:1px solid #c3d2c7}
+.cand-shell .button-sm{min-height:40px}
+:root{--forest:#14532d}
+.candidate-link-row .candidate-link-actions{display:flex;gap:8px;flex-wrap:wrap}
+.referral-private-badge{display:inline-flex;align-items:center;border:1px solid #cfe3d3;background:#eef7f0;color:#14532d;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700}
+.assessment-draft-status{color:#52675a;font-size:13px;margin-top:8px}
+@media (max-width:720px){.candidate-profile-form input,.candidate-profile-form select,.candidate-profile-form textarea{font-size:16px}.app-field input,.app-field select,.app-field textarea{font-size:16px}}
+@media (max-width:860px){.job-body{padding-bottom:76px}}
+.candidate-profile-resume{flex-wrap:wrap}
+.candidate-profile-resume span{min-width:0;overflow-wrap:anywhere}
+.resume-info{flex-wrap:wrap;overflow-wrap:anywhere}
+.resume-info>div{min-width:0}
+.info-item label{color:#5f6e82}
+@media (max-width:760px){.next-step-panel{flex-direction:column}}

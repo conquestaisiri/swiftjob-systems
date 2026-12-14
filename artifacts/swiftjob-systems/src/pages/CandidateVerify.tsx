@@ -16,6 +16,7 @@ export function CandidateVerify() {
   // One-use magic links must only be redeemed (and tracked) once, even if
   // React runs this effect twice in development (StrictMode double-invoke).
   const attemptedTokenRef = useRef<string | null>(null);
+  const redirectTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!token) {
@@ -49,8 +50,10 @@ export function CandidateVerify() {
         setState("success");
         setMessage("Your email is verified. Redirecting to your overview...");
 
-        // Redirect to the candidate overview after a short delay
-        setTimeout(() => {
+        // Strip the one-time token from the URL now that it has been
+        // redeemed, and keep the redirect cancellable (button/unmount).
+        window.history.replaceState(null, "", window.location.pathname);
+        redirectTimerRef.current = window.setTimeout(() => {
           window.location.href = "/candidate";
         }, 2000);
       } catch (err) {
@@ -65,6 +68,14 @@ export function CandidateVerify() {
 
     verify();
   }, [token]);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current !== null) {
+        window.clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   if (state === "verifying") {
     return (
@@ -103,10 +114,15 @@ export function CandidateVerify() {
               <p className="auth-verified-email">{email}</p>
               <p>{message}</p>
               <Link
-                href="/candidate/applications"
+                href="/candidate"
                 className="button button-blue"
+                onClick={() => {
+                  if (redirectTimerRef.current !== null) {
+                    window.clearTimeout(redirectTimerRef.current);
+                  }
+                }}
               >
-                Go to my applications <ArrowUpRight size={16} />
+                Go to my candidate overview <ArrowUpRight size={16} />
               </Link>
             </div>
           </div>

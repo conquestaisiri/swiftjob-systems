@@ -194,6 +194,16 @@ export function PreChecks({
         cache: "no-store",
       });
       const data = await res.json();
+      if (res.status === 409 && data.completed) {
+        // A completed report already exists (e.g. finished in another
+        // tab): switch to polling application-status, which surfaces the
+        // stored specs and advances the flow instead of dead-ending.
+        setToken(null);
+        setDownloaded(true);
+        setToolRunState("waiting");
+        setToolError("");
+        return null;
+      }
       if (res.status === 409 && data.inProgress) {
         setToken(null);
         setDownloaded(true);
@@ -338,6 +348,8 @@ export function PreChecks({
     seconds: number;
   } | null>(null);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
+  const passageRef = useRef<HTMLDivElement | null>(null);
+  const currentCharRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     if (!typedStartedAt || typingDone) return;
@@ -394,6 +406,14 @@ export function PreChecks({
     if (!typedStartedAt) setTypedStartedAt(Date.now());
     setTyped(value.slice(0, TYPING_PASSAGE.length + 80));
   };
+
+  useEffect(() => {
+    const box = passageRef.current;
+    const cur = currentCharRef.current;
+    if (box && cur) {
+      box.scrollTop = Math.max(0, cur.offsetTop - box.clientHeight / 2);
+    }
+  }, [typed]);
 
   const completeTechnicalCheck = useCallback(
     (typing: PreCheckResult["typing"]) => {
@@ -486,6 +506,18 @@ export function PreChecks({
         Confirm that your connection, browser, and computer are ready for this
         role. This step is mandatory before we can move your application forward.
       </p>
+
+      {platform !== "windows" && (
+        <p
+          role="alert"
+          style={{ color: "#8a4a25", fontSize: 13.5, margin: "0 auto 18px", maxWidth: 560 }}
+        >
+          This technical check must be downloaded and completed on a Windows
+          PC. Please continue on a Windows computer —{" "}
+          <a href="/candidate/applications">return to your applications</a>{" "}
+          for now.
+        </p>
+      )}
 
       {/* Stage indicator */}
       <div
@@ -763,6 +795,7 @@ export function PreChecks({
           {!typingDone ? (
             <>
               <div
+                ref={passageRef}
                 style={{
                   border: "1px solid #e2e6e1",
                   borderRadius: 12,
@@ -788,6 +821,7 @@ export function PreChecks({
                   return (
                     <span
                       key={i}
+                      ref={state === "cur" ? currentCharRef : undefined}
                       style={{
                         background:
                           state === "cur"
@@ -796,7 +830,7 @@ export function PreChecks({
                               ? "#ffd9d9"
                               : "transparent",
                         textDecoration: state === "bad" ? "underline" : "none",
-                        color: state === "todo" ? "#98a29a" : "#1f2a24",
+                        color: state === "todo" ? "#5f6e63" : "#1f2a24",
                         whiteSpace: "pre-wrap",
                       }}
                     >
@@ -824,9 +858,19 @@ export function PreChecks({
                   resize: "vertical",
                 }}
               />
-              <p style={{ fontSize: 11.5, color: "#8a948c", marginTop: 8 }}>
-                One attempt — it submits automatically when the timer ends.
+              <p style={{ fontSize: 11.5, color: "#5f6e63", marginTop: 8 }}>
+                One attempt — it submits automatically when the timer ends,
+                or use the button below when you are finished.
               </p>
+              <div style={{ marginTop: 10 }}>
+                <button
+                  type="button"
+                  className="button button-blue"
+                  onClick={finishTyping}
+                >
+                  I’m finished — submit typing test
+                </button>
+              </div>
             </>
           ) : (
             <>
