@@ -30,10 +30,10 @@ import { formatSystemSpecEntries, getTechCheckSpecs } from "@/lib/systemSpecs";
 
 const STATUS_COLORS: Record<string, string> = {
   New: "#4338ca",
-  Reviewing: "#b45309",
+  Reviewing: "#935f07",
   Shortlisted: "#047857",
   Rejected: "#b91c1c",
-  Hired: "#15803d",
+  Hired: "#147638",
 };
 
 const ASSESSMENT_STATUS_COLORS: Record<string, string> = {
@@ -187,9 +187,11 @@ export function Applications({ token }: ApplicationsProps) {
   });
   const [footprintFilter, setFootprintFilter] = useState("");
   const [page, setPage] = useState(1);
+  const [refreshNonce, setRefreshNonce] = useState(0);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<StatusNotice | null>(null);
   const [selectedApp, setSelectedApp] = useState<Application | null>(null);
   const [shortlistApp, setShortlistApp] = useState<Application | null>(null);
@@ -248,7 +250,7 @@ export function Applications({ token }: ApplicationsProps) {
       }
     };
     fetchApplications();
-  }, [token, page, statusFilter, search, footprintFilter]);
+  }, [token, page, statusFilter, search, footprintFilter, refreshNonce]);
 
   const handleStatusChange = async (
     appId: string,
@@ -361,6 +363,7 @@ export function Applications({ token }: ApplicationsProps) {
   };
 
   const handleDelete = async (app: Application) => {
+    if (deletingId) return;
     if (
       !window.confirm(
         `Delete the application from ${app.fullName}? This cannot be undone.`,
@@ -368,6 +371,7 @@ export function Applications({ token }: ApplicationsProps) {
     ) {
       return;
     }
+    setDeletingId(app.id);
     try {
       const res = await fetch(`${API_BASE}/api/admin/applications/${app.id}`, {
         method: "DELETE",
@@ -378,12 +382,20 @@ export function Applications({ token }: ApplicationsProps) {
         return;
       }
       if (!res.ok) throw new Error("Failed to delete application");
-      setApplications((prev) => prev.filter((a) => a.id !== app.id));
       if (selectedApp?.id === app.id) setSelectedApp(null);
+      // Refetch so totals/pagination stay truthful; step back a page when
+      // the deleted row was the last one on a later page.
+      if (applications.length <= 1 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+      } else {
+        setRefreshNonce((n) => n + 1);
+      }
     } catch (err) {
       alert(
         err instanceof Error ? err.message : "Failed to delete application",
       );
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -695,8 +707,10 @@ export function Applications({ token }: ApplicationsProps) {
                         </select>
                         <button
                           onClick={() => handleDelete(app)}
+                          disabled={deletingId === app.id}
                           className="action-btn action-btn-danger"
                           title="Delete application"
+                          aria-label={`Delete application from ${app.fullName}`}
                         >
                           <Trash2 size={16} />
                         </button>
@@ -865,11 +879,11 @@ export function Applications({ token }: ApplicationsProps) {
         <ApplicationModal
           application={selectedApp}
           onClose={() => setSelectedApp(null)}
-          onStatusChange={(status) => {
+          onStatusChange={async (status) => {
             if (status === "Shortlisted") {
               requestShortlist(selectedApp);
             } else {
-              handleStatusChange(selectedApp.id, status);
+              await handleStatusChange(selectedApp.id, status);
             }
           }}
           onEditShortlist={() => {
@@ -905,7 +919,7 @@ function ApplicationModal({
 }: {
   application: Application;
   onClose: () => void;
-  onStatusChange: (status: string) => void;
+  onStatusChange: (status: string) => void | Promise<void>;
   onEditShortlist: () => void;
   onDelete: () => void;
   token: string;
@@ -914,6 +928,7 @@ function ApplicationModal({
     "overview" | "details" | "resume" | "assessment"
   >("overview");
   const [downloading, setDownloading] = useState(false);
+  const [statusChanging, setStatusChanging] = useState(false);
   const [assessmentDetail, setAssessmentDetail] =
     useState<AssessmentDetail | null>(null);
   const [assessmentLoading, setAssessmentLoading] = useState(false);
@@ -1200,7 +1215,25 @@ function ApplicationModal({
           <div className="modal-status-row">
             <select
               value={application.status}
-              onChange={(e) => onStatusChange(e.target.value)}
+              disabled={statusChanging}
+              onChange={async (e) => {
+                const next = e.target.value;
+                if (next === application.status) return;
+                if (
+                  next !== "Shortlisted" &&
+                  !window.confirm(
+                    `Change ${application.fullName}'s status to ${next}? The candidate may be emailed about this change.`,
+                  )
+                ) {
+                  return;
+                }
+                setStatusChanging(true);
+                try {
+                  await onStatusChange(next);
+                } finally {
+                  setStatusChanging(false);
+                }
+              }}
               className="status-select status-select-lg"
             >
               {STATUS_OPTIONS.map((s) => (

@@ -1501,7 +1501,16 @@ export function JobPage() {
                 )}
                 <div
                   className={`upload-drop-zone ${resumeFile ? "has-file" : ""} ${errors.resume ? "has-error" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Upload CV (PDF, DOC or DOCX, max 10 MB)"
                   onClick={() => fileInputRef.current?.click()}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
                     e.preventDefault();
@@ -1532,6 +1541,8 @@ export function JobPage() {
                       <button
                         type="button"
                         className="upload-remove"
+                        aria-label="Remove selected file"
+                        style={{ minWidth: 36, minHeight: 36, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
                         onClick={(e) => {
                           e.stopPropagation();
                           setResumeFile(null);

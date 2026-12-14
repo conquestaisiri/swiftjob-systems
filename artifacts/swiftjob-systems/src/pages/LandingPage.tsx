@@ -18,6 +18,12 @@ import {
 } from "lucide-react";
 import { PUBLIC_CONTACT_PHONE, PUBLIC_CONTACT_PHONE_HREF } from "@/lib/contact";
 import { fetchJobs } from "@/lib/jobsApi";
+import {
+  fetchPublicActivity,
+  fetchPublicStats,
+  type PublicActivityItem,
+  type PublicStats,
+} from "@/lib/campaignApi";
 import { ClientMarquee } from "@/components/site/ClientMarquee";
 // Ads intentionally not rendered on the landing funnel (see ADS_POLICY.md).
 // PerchAdSlot component kept for future guide pages.
@@ -96,6 +102,61 @@ const steps = [
   ],
 ];
 
+/** Animated counter for real public stats; honours reduced-motion. */
+function AnimatedNumber({ value }: { value: number }) {
+  const ref = useRef<HTMLSpanElement | null>(null);
+  const [display, setDisplay] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setDisplay(value);
+      return undefined;
+    }
+    let raf = 0;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting) return;
+        observer.disconnect();
+        const started = performance.now();
+        const tick = (now: number) => {
+          const t = Math.min(1, (now - started) / 900);
+          setDisplay(Math.round(value * (1 - Math.pow(1 - t, 3))));
+          if (t < 1) raf = window.requestAnimationFrame(tick);
+        };
+        raf = window.requestAnimationFrame(tick);
+      },
+      { threshold: 0.35 },
+    );
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      window.cancelAnimationFrame(raf);
+    };
+  }, [value]);
+  return <span ref={ref}>{display.toLocaleString()}</span>;
+}
+
+function formatRelativeTime(iso: string, lang: string): string {
+  const base = lang.split(/[-_]/)[0]?.toLowerCase() || "en";
+  const then = new Date(iso).getTime();
+  const diffSec = Math.max(0, Math.round((Date.now() - then) / 1000));
+  try {
+    const rtf = new Intl.RelativeTimeFormat(base, {
+      numeric: "auto",
+      style: "short",
+    });
+    if (diffSec < 60) return rtf.format(-diffSec, "second");
+    const diffMin = Math.round(diffSec / 60);
+    if (diffMin < 60) return rtf.format(-diffMin, "minute");
+    const diffHours = Math.round(diffMin / 60);
+    if (diffHours < 48) return rtf.format(-diffHours, "hour");
+    return rtf.format(-Math.round(diffHours / 24), "day");
+  } catch {
+    return new Date(iso).toLocaleDateString();
+  }
+}
+
 export function LandingPage() {
   const [, setLocation] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -123,6 +184,11 @@ export function LandingPage() {
     return () => window.clearTimeout(retry);
   }, []);
   const [candidateSignedIn, setCandidateSignedIn] = useState(false);
+  const [publicStats, setPublicStats] = useState<PublicStats | null>(null);
+  const [activityItems, setActivityItems] = useState<PublicActivityItem[]>([]);
+  const [toastIndex, setToastIndex] = useState(0);
+  const [toastDismissed, setToastDismissed] = useState(false);
+  const [toastPaused, setToastPaused] = useState(false);
   useEffect(() => {
     const syncSession = () => {
       try {
@@ -141,6 +207,32 @@ export function LandingPage() {
       window.removeEventListener("candidate-session-change", syncSession);
     };
   }, []);
+  useEffect(() => {
+    let cancelled = false;
+    fetchPublicStats().then((stats) => {
+      if (!cancelled) setPublicStats(stats);
+    });
+    fetchPublicActivity().then((items) => {
+      if (!cancelled) setActivityItems(items);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (activityItems.length <= 1 || toastDismissed || toastPaused) {
+      return undefined;
+    }
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return undefined;
+    }
+    const id = window.setInterval(() => {
+      setToastIndex((i) => i + 1);
+    }, 7000);
+    return () => window.clearInterval(id);
+  }, [activityItems.length, toastDismissed, toastPaused]);
+
   const tx = (key: Parameters<typeof translate>[1]) => translate(lang, key);
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [keyword, setKeyword] = useState("");
@@ -453,6 +545,31 @@ export function LandingPage() {
           </div>
         </section>
 
+        {publicStats &&
+          (publicStats.openJobs > 0 ||
+            publicStats.applicationsProcessed > 0 ||
+            publicStats.countriesReached > 0) && (
+            <section
+              className="landing-v2-stats-band"
+              aria-label="SwiftJob in numbers"
+            >
+              {[
+                { value: publicStats.openJobs || jobs.length, label: "Open remote roles" },
+                { value: publicStats.applicationsProcessed, label: "Applications processed" },
+                { value: publicStats.countriesReached, label: "Countries reached" },
+              ]
+                .filter((s) => s.value > 0)
+                .map((s) => (
+                  <div className="landing-v2-stat" key={s.label}>
+                    <strong>
+                      <AnimatedNumber value={s.value} />
+                    </strong>
+                    <span>{s.label}</span>
+                  </div>
+                ))}
+            </section>
+          )}
+
         <section className="landing-v2-section landing-v2-intro" id="about">
           <div className="landing-v2-section-label">01 / THE WORK</div>
           <div>
@@ -581,6 +698,42 @@ export function LandingPage() {
             ))}
           </div>
         </section>
+
+        {activityItems.length > 0 && (
+          <section
+            className="landing-v2-activity"
+            aria-labelledby="recent-activity-heading"
+          >
+            <div className="landing-v2-section-heading">
+              <div>
+                <span className="landing-v2-eyebrow">
+                  <i /> Live activity
+                </span>
+                <h2 id="recent-activity-heading">
+                  Latest applications received
+                </h2>
+              </div>
+              <p>
+                Real applications landing at SwiftJob — role and country
+                only, never personal details.
+              </p>
+            </div>
+            <ul className="activity-feed">
+              {activityItems.map((item, i) => (
+                <li key={`${item.position}-${item.appliedAt}-${i}`}>
+                  <span className="activity-feed-dot" aria-hidden="true" />
+                  <span>
+                    Applied for <strong>{item.position}</strong>
+                    {item.country ? ` · ${item.country}` : ""}
+                  </span>
+                  <span className="activity-feed-time">
+                    {formatRelativeTime(item.appliedAt, lang)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section className="landing-v2-portal" id="how-applying-works">
           <div className="landing-v2-section-heading">
@@ -736,6 +889,40 @@ export function LandingPage() {
         </section>
       </main>
       <SiteFooter candidateSignedIn={candidateSignedIn} />
+      {activityItems.length > 0 && !toastDismissed && (
+        <div
+          className="activity-toast"
+          onMouseEnter={() => setToastPaused(true)}
+          onMouseLeave={() => setToastPaused(false)}
+          onFocus={() => setToastPaused(true)}
+          onBlur={() => setToastPaused(false)}
+        >
+          <span className="activity-feed-dot" aria-hidden="true" />
+          <span>
+            Applied for{" "}
+            <strong>
+              {activityItems[toastIndex % activityItems.length].position}
+            </strong>
+            {activityItems[toastIndex % activityItems.length].country
+              ? ` · ${activityItems[toastIndex % activityItems.length].country}`
+              : ""}{" "}
+            <span className="activity-feed-time">
+              {formatRelativeTime(
+                activityItems[toastIndex % activityItems.length].appliedAt,
+                lang,
+              )}
+            </span>
+          </span>
+          <button
+            type="button"
+            className="activity-toast-close"
+            aria-label="Dismiss activity notifications"
+            onClick={() => setToastDismissed(true)}
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
       <div className="sticky-mobile-cta-spacer" aria-hidden="true" style={{ height: "calc(76px + env(safe-area-inset-bottom, 0px))" }} />
       <div
         className="sticky-mobile-cta"

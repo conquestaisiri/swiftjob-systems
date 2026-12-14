@@ -12,11 +12,11 @@ import { AnalyticsInsights } from "@/pages/Admin/AnalyticsInsights";
 const STATUS_ORDER = ["New", "Reviewing", "Shortlisted", "Rejected", "Hired"];
 
 const STATUS_COLORS: Record<string, string> = {
-  New: "#6366f1",
-  Reviewing: "#f59e0b",
-  Shortlisted: "#10b981",
-  Rejected: "#ef4444",
-  Hired: "#22c55e",
+  New: "#4338ca",
+  Reviewing: "#935f07",
+  Shortlisted: "#047857",
+  Rejected: "#b91c1c",
+  Hired: "#147638",
 };
 
 interface StatsResponse {

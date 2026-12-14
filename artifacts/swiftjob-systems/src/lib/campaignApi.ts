@@ -87,3 +87,21 @@ export async function fetchPublicStats(): Promise<PublicStats | null> {
     return null;
   }
 }
+
+export interface PublicActivityItem {
+  position: string;
+  country: string | null;
+  appliedAt: string;
+}
+
+/** Newest real applications (position/country/time only — no personal data). */
+export async function fetchPublicActivity(): Promise<PublicActivityItem[]> {
+  try {
+    const res = await fetch("/api/public-activity");
+    if (!res.ok) return [];
+    const data = (await res.json()) as { activity?: PublicActivityItem[] };
+    return Array.isArray(data.activity) ? data.activity : [];
+  } catch {
+    return [];
+  }
+}

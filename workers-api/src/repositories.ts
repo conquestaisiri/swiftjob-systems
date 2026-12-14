@@ -148,6 +148,20 @@ export const applicationRepository = {
     return result;
   },
 
+  /** Public landing activity: newest applications, position/country only. */
+  async recentPublicActivity(limit = 8) {
+    const db = getDb();
+    return db
+      .select({
+        position: applications.position,
+        country: applications.country,
+        createdAt: applications.createdAt,
+      })
+      .from(applications)
+      .orderBy(desc(applications.createdAt))
+      .limit(limit);
+  },
+
   async findByReferenceCode(
     referenceCode: string,
   ): Promise<Application | undefined> {

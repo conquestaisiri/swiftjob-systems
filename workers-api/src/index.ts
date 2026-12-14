@@ -1111,6 +1111,30 @@ app.get("/api/public-stats", async (c) => {
   }
 });
 
+app.get("/api/public-activity", async (c) => {
+  try {
+    const rows = await applicationRepository.recentPublicActivity(8);
+    const activity = rows
+      .filter((r) => r.position?.trim())
+      .map((r) => ({
+        position: r.position.trim(),
+        country: r.country?.trim() ? r.country.trim() : null,
+        appliedAt:
+          r.createdAt instanceof Date
+            ? r.createdAt.toISOString()
+            : String(r.createdAt),
+      }));
+    return c.json(
+      { activity },
+      200,
+      { "Cache-Control": "public, max-age=60" },
+    );
+  } catch (err) {
+    console.error({ err }, "Failed to load public activity");
+    return c.json({ error: "Failed to load activity" }, 500);
+  }
+});
+
 // ============================================
 // ASSESSMENTS (PUBLIC - candidates)
 // ============================================
