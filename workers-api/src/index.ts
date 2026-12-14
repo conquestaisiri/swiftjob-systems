@@ -365,6 +365,16 @@ const techCheckStatusLimiter = rateLimit(
   (c) =>
     `tech-check-status:${c.req.header("cf-connecting-ip") || "unknown"}:${c.req.path}`,
 );
+// Public landing reads (stats/activity) get their own generous budget so a
+// shared egress IP cannot silently starve the landing page's live numbers.
+const publicReadLimiter = rateLimit(
+  300,
+  15 * 60 * 1000,
+  "Too many requests, please try again later",
+  "public-read",
+  (c) =>
+    `public-read:${c.req.header("cf-connecting-ip") || "unknown"}:${c.req.path}`,
+);
 // Mailbox providers may submit one-click unsubscribe requests from shared
 // egress IPs, so give this public action its own generous but bounded budget.
 const emailUnsubscribeLimiter = rateLimit(
@@ -437,6 +447,9 @@ app.use("/api/*", async (c, next) => {
   }
   if (path === "/api/download-events") {
     return meetingDownloadEventLimiter(c, next);
+  }
+  if (path === "/api/public-stats" || path === "/api/public-activity") {
+    return publicReadLimiter(c, next);
   }
   return isTechCheckStatus ? techCheckStatusLimiter(c, next) : apiLimiter(c, next);
 });
@@ -1099,11 +1112,15 @@ app.get("/api/public-stats", async (c) => {
       campaignRepository.publicStats(),
       referralService.getContent(),
     ]);
-    return c.json({
-      ...stats,
-      employedSoFar: (content.employedSoFarDisplay ?? "").trim() || null,
-      countriesDisplay: (content.countriesDisplay ?? "").trim() || null,
-    });
+    return c.json(
+      {
+        ...stats,
+        employedSoFar: (content.employedSoFarDisplay ?? "").trim() || null,
+        countriesDisplay: (content.countriesDisplay ?? "").trim() || null,
+      },
+      200,
+      { "Cache-Control": "public, max-age=60" },
+    );
   } catch (err) {
     console.error({ err }, "Failed to load public stats");
     return c.json({ error: "Failed to load stats" }, 500);

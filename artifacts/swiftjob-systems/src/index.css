@@ -10513,7 +10513,7 @@ body,.site-shell{background:#ffffff}
 .referral-private-badge{display:inline-flex;align-items:center;border:1px solid #cfe3d3;background:#eef7f0;color:#14532d;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700}
 .assessment-draft-status{color:#52675a;font-size:13px;margin-top:8px}
 @media (max-width:720px){.candidate-profile-form input,.candidate-profile-form select,.candidate-profile-form textarea{font-size:16px}.app-field input,.app-field select,.app-field textarea{font-size:16px}}
-@media (max-width:860px){.site-footer{margin-bottom:76px}}
+@media (max-width:860px){.site-shell:has(.sj-sticky-mobile-cta) .site-footer{margin-bottom:calc(76px + env(safe-area-inset-bottom,0px))}}
 .candidate-profile-resume{flex-wrap:wrap}
 .candidate-profile-resume span{min-width:0;overflow-wrap:anywhere}
 .resume-info{flex-wrap:wrap;overflow-wrap:anywhere}

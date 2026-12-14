@@ -589,6 +589,12 @@ export function JobPage() {
     if (form.timezone === "Other" && !otherTimezone.trim()) {
       newErrors.timezone = "Please enter your time zone.";
     }
+    if (otherCountry.trim().length > 100) {
+      newErrors.country = "Country must be 100 characters or fewer.";
+    }
+    if (otherTimezone.trim().length > 100) {
+      newErrors.timezone = "Time zone must be 100 characters or fewer.";
+    }
     if (!resumeFile && !useSavedResume) {
       newErrors.resume = "Upload a CV or select the CV saved in your candidate account.";
     }
@@ -1152,6 +1158,7 @@ export function JobPage() {
                     <input
                       type="text"
                       value={otherCountry}
+                      maxLength={100}
                       onChange={(e) => setOtherCountry(e.target.value)}
                       placeholder="Your country"
                       aria-label="Your country"
@@ -1204,6 +1211,7 @@ export function JobPage() {
                     <input
                       type="text"
                       value={otherTimezone}
+                      maxLength={100}
                       onChange={(e) => setOtherTimezone(e.target.value)}
                       placeholder="Your time zone"
                       aria-label="Your time zone"

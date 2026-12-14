@@ -2112,3 +2112,66 @@ build PASS, runtime regressions 15+7+39+4+5 = 70/70 PASS in CI order
 - Judging the 23:24:48 in-flight backend edits themselves — their
   owning session's re-run (C11-14-01) covers them; this verifier only
   recorded that they are additive hardening by diff inspection.
+
+## C11.03 — Apply-fixes verification (detail in `C11_03_APPLY.md`)
+
+Local preview/intercept only (no production POST), HEAD `edc473d` plus
+working-copy state during the run; server executed via local harness on an
+isolated HEAD archive (working-copy Worker bundle currently broken by an
+unrelated parallel duplicate closing line — see C11-14-01). Verified:
+LinkedIn/portfolio errors render with ids/`aria-invalid`/`aria-describedby`
+and block submit; first-error scroll **and** focus land after commit in all
+executed shapes (empty, URL-only, past-date-only, resume-only); Other
+free-text values submit trimmed via the `data.set` overrides and store
+verbatim; `coverLetter`/`relevantExperience` absent from signed-out **and**
+signed-in (sentinel profile) payloads; live Worker rejects past start dates
+(400 executed for 2020-01-01 and yesterday, 201 today/future); dropzone is
+Tab-reachable with Enter/Space opening the chooser and both remove buttons
+labelled at a measured 36×36px; footer © bar clears the sticky bar at
+390×844 max scroll (768px vs bar top 773px, `elementFromPoint` = footer).
+
+- [ ] **C11-03-01 Mirror the past-date refine in `schema.ts` (row 5
+      partial).** `workers-api/src/schema.ts:87` is still plain
+      `z.string().date()`; copy the `index.ts:727-732` refine
+      (`>= today-UTC`, "Start date cannot be in the past") into
+      `insertApplicationSchema` so the type-level mirror cannot silently
+      reopen the hole C10-03-06 (server half) closed.
+- [ ] **C11-03-02 Other free-text length + wiring mirror (row 3
+      residual).** Add `maxLength={100}` and a client >100 error to both
+      free-text inputs (`JobPage.tsx:1151-1160,1203-1212`) to match server
+      `index.ts:711,713` (executed: 150 chars posted with no field error);
+      give the inputs `id`s tied to the country/timezone labels and errors
+      (`aria-invalid`/`aria-describedby`), clear the field error when
+      typing in the free-text box, and focus the free-text input (not the
+      select) when an empty-Other error is the first error.
+- [ ] **C11-03-03 URL length mirror (row 1 residual; = C10-03-08).**
+      Add `maxLength={2048}` + rendered >2048 client errors to
+      `#application-linkedin`/`#application-portfolio`
+      (`JobPage.tsx:1218-1267`); both still measure `maxLength=-1` vs
+      server `.max(2048)` (`index.ts:704`).
+- [ ] **C11-03-04 Footer margin: safe-area term + scope (row 7
+      partial).** Change `index.css:10516` to
+      `margin-bottom:calc(76px + env(safe-area-inset-bottom,0px))` — the
+      sticky bar is `71px + inset` (`index.css:10400`), so clearance is
+      currently `5px − inset` and fails on notched devices — and scope it
+      to pages rendering the sticky bar (e.g. `body:has(.job-body)`)
+      instead of every page ≤860px (measured 76px strip on `/careers`,
+      152px stacked clearance on `/`).
+- [ ] **C11-03-05 Delete dead form state (row 4 tail; = C10-03-07
+      cleanup half).** Payload exclusion (`JobPage.tsx:626-631`) is
+      verified, but `coverLetter`/`relevantExperience` remain in the form
+      interface/initial state (`:176-177,196-197`) and the invisible
+      profile prefill (`:364`); remove them so a future
+      `Object.entries(form)` refactor cannot reintroduce the leak. Keep
+      server defaults and legacy Candidate/Admin rendering untouched.
+
+## C11.03 explicitly not fixable-now
+
+- Filename-specific remove-button labels / ≥40px targets — already queued
+  as C9-13-13/C10-12-02; verified 36px labelled buttons here, not duplicated.
+- Strict server-side country/timezone enums and candidate-local "today"
+  semantics — product/data calls carried from C10-03 §5 (UTC client↔server
+  agreement verified).
+- Re-running the Worker harness on the dirty working copy — blocked by the
+  parallel duplicate closing line at `workers-api/src/index.ts:5130-5131`
+  (HEAD archive executed instead); covered by C11-14-01.

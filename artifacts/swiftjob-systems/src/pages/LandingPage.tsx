@@ -233,6 +233,12 @@ export function LandingPage() {
     return () => window.clearInterval(id);
   }, [activityItems.length, toastDismissed, toastPaused]);
 
+  useEffect(() => {
+    if (activityItems.length !== 1 || toastDismissed) return undefined;
+    const id = window.setTimeout(() => setToastDismissed(true), 8000);
+    return () => window.clearTimeout(id);
+  }, [activityItems.length, toastDismissed]);
+
   const tx = (key: Parameters<typeof translate>[1]) => translate(lang, key);
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [keyword, setKeyword] = useState("");
@@ -295,14 +301,21 @@ export function LandingPage() {
     const onPointerDown = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
       if (!target.closest(".landing-v2-header")) {
+        event.preventDefault();
+        event.stopPropagation();
         setMobileOpen(false);
       }
     };
-    document.addEventListener("mousedown", onPointerDown);
+    const onResize = () => {
+      if (window.innerWidth > 1024) setMobileOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown, true);
+    window.addEventListener("resize", onResize);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("mousedown", onPointerDown, true);
+      window.removeEventListener("resize", onResize);
       document.body.style.overflow = previousOverflow;
     };
   }, [mobileOpen]);
@@ -554,7 +567,7 @@ export function LandingPage() {
               aria-label="SwiftJob in numbers"
             >
               {[
-                { value: publicStats.openJobs || jobs.length, label: "Open remote roles" },
+                { value: publicStats.openJobs, label: "Open remote roles" },
                 { value: publicStats.applicationsProcessed, label: "Applications processed" },
                 { value: publicStats.countriesReached, label: "Countries reached" },
               ]
@@ -792,10 +805,13 @@ export function LandingPage() {
           </div>
           <div className="landing-v2-portal-actions">
             <Link
-              href="/login"
+              href={candidateSignedIn ? "/candidate" : "/login"}
               className="landing-v2-button landing-v2-button-light"
             >
-              Open candidate portal <ArrowUpRight size={16} aria-hidden="true" />
+              {candidateSignedIn
+                ? "Open my candidate portal"
+                : "Open candidate portal"}{" "}
+              <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
             <span>
               Applied already? Check your inbox for the magic link, or use the

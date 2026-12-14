@@ -84,7 +84,12 @@ export const insertApplicationSchema = z.object({
   englishProficiency: z.string().min(1),
   noticePeriod: z.string().min(1),
   expectedSalary: z.string().min(1),
-  earliestStartDate: z.string().date(),
+  earliestStartDate: z
+    .string()
+    .date()
+    .refine((v) => v >= new Date().toISOString().slice(0, 10), {
+      message: "Start date cannot be in the past",
+    }),
   skills: z.string().min(1),
   relevantExperience: z.string().max(5000).optional().default(""),
   coverLetter: z.string().max(5000).optional().default(""),
