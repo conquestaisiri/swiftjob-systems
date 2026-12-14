@@ -37,7 +37,7 @@ export function SiteLayout({ children, title, description, noindex }: SiteLayout
   }, []);
   useEffect(() => {
     const base = lang.split(/[-_]/)[0]?.toLowerCase() ?? "en";
-    const rtl = ["ar", "he", "fa", "ur", "ps", "sd", "ku", "dv", "yi"];
+    const rtl = ["ar", "he", "fa", "ur", "ps", "ug", "ku", "dv", "yi"];
     document.documentElement.lang = base;
     document.documentElement.dir = rtl.includes(base) ? "rtl" : "ltr";
   }, [lang]);

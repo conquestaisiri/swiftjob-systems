@@ -36,7 +36,6 @@ import {
   TechCheckAlreadyRunningError,
   TechCheckNotAvailableError,
   isUsableTechCheckReport,
-  type TechPlatform,
 } from "./services/techcheck";
 import {
   CHECKER_LAUNCHER_R2_KEY,
@@ -1313,7 +1312,7 @@ app.post("/api/assessments/:applicationId", async (c) => {
     const systemCheck: Record<string, unknown> = {
       ...clientSystemCheck,
       tool: {
-        platform: /mac/i.test(checkedOs) ? "macos" : "windows",
+        platform: "windows",
         verified: true,
         specs: recordedTechCheck.specs,
         checkedAt: recordedTechCheck.checkedAt,
@@ -1554,10 +1553,6 @@ app.post("/api/assessments/:applicationId/draft", async (c) => {
 // ============================================
 // TECH CHECK (one-time downloadable system checker)
 // ============================================
-function detectToolPlatform(userAgent: string): TechPlatform {
-  return /Macintosh|Mac OS X/i.test(userAgent) ? "macos" : "windows";
-}
-
 // The technical check is Windows-PC only. These server-side gates apply to
 // token issuance, the checker download, checker start, and report submit.
 // Mobile browsers — including desktop-site mode, whose UA and client hints
@@ -1644,8 +1639,7 @@ app.post("/api/tech-check/token", async (c) => {
     }
     const { token, expiresAt } =
       await techCheckService.issueToken(applicationId);
-    const platform = detectToolPlatform(c.req.header("user-agent") || "");
-    return c.json({ ok: true, token, expiresAt, platform }, 200, {
+    return c.json({ ok: true, token, expiresAt, platform: "windows" }, 200, {
       "Cache-Control": "no-store",
     });
   } catch (err) {
@@ -1740,6 +1734,17 @@ app.get("/api/tech-check/download/:token", async (c) => {
             "This checker link is no longer valid. Request a fresh one from the application page.",
         },
         410,
+        { "Cache-Control": "no-store" },
+      );
+    }
+    if (await techCheckService.isTokenApplicationBlocked(c.req.param("token"))) {
+      return c.json(
+        {
+          ok: false,
+          error:
+            "This technical check is no longer available for this application.",
+        },
+        403,
         { "Cache-Control": "no-store" },
       );
     }
@@ -3199,6 +3204,16 @@ app.patch("/api/admin/applications/:id/status", adminAuth, async (c) => {
     );
     return c.json(result);
   } catch (err) {
+    if ((err as Error)?.name === "ApplicationStatusConflictError") {
+      return c.json(
+        {
+          error:
+            "This application was just updated by someone else. Refresh the list and try again.",
+          conflict: true,
+        },
+        409,
+      );
+    }
     console.error({ err }, "Failed to update application status");
     return c.json({ error: "Failed to update application status" }, 500);
   }

@@ -203,6 +203,7 @@ export const applicationRepository = {
       roomLink?: string | null;
       nextStepDelay?: number | null;
     },
+    expectedStatus?: ApplicationStatus,
   ): Promise<boolean> {
     const db = getDb();
     const result = await db
@@ -224,7 +225,14 @@ export const applicationRepository = {
           ? { nextStepDelay: nextStep.nextStepDelay || null }
           : {}),
       })
-      .where(eq(applications.id, id))
+      .where(
+        expectedStatus
+          ? and(
+              eq(applications.id, id),
+              eq(applications.status, expectedStatus),
+            )
+          : eq(applications.id, id),
+      )
       .returning({ id: applications.id });
     return result.length > 0;
   },

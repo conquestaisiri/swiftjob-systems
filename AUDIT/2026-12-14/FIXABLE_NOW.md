@@ -1396,3 +1396,719 @@ all still open — executed proofs in the detail report.
   candidate's zone is a product call (report §5).
 - R4 width-vs-coarse nuance (13px inputs on ≥721px coarse tablets) —
   recorded Info in the report; fold into C9-13-13 if wanted.
+
+## C11.08 — Profile/Referrals verification residuals (detail in `C11_08_PROFILE_REFERRALS.md`)
+
+Verified at HEAD `edc473d` (fixes in `6386f4a`): completeness saved-snapshot + bar +
+missing-list incl. CV-13th FIXED (`CandidateProfile.tsx:26-27,29,33,35`); server
+idempotent `createReferralLink` per (owner, role incl. null) FIXED
+(`repositories.ts:489-504` via POST `index.ts:3798-3811`); revoke-default sticks
+(`repositories.ts:520-533` + GET `index.ts:3768`); money exact cents PASS (executed
+sweep 0…1,000,000 = 0 mismatches, `CandidateReferrals.tsx:12`); stat card renamed
+"Hired rewards awaiting payment" (`:89`); URL truncation fixed by wrap CSS
+(`index.css:10554`, not the C10-03 input); badge gap fixed (`index.css:10553` 6px).
+Supersedes the still-open halves of C10-08-01/02/03/04/05/06/07/08/09 below.
+
+- [ ] **C11-08-01 Completeness residuals: AA colour + load-failed guard.** Darken
+      `.candidate-profile-muted` `#7a8796`→`#5f6e82` (`index.css:7346`, 3.66:1→5.20:1,
+      beats the `:7332` summary rule only once `!important` colour changes); in
+      `CandidateProfile.tsx:35` wrap the hint+bar block in `{!loadFailed && <>…</>}`
+      so a failed load does not announce "0 of 13". Frontend/CSS-only.
+- [ ] **C11-08-02 Overview completeness sync (was C10-08-02).** Add
+      `resumeFilename?: string | null` to `OverviewProfile`
+      (`CandidateOverview.tsx:27-40`), append `profile.resumeFilename` to
+      `profileFields` (`:138-144`, length 13; `:263-264` follow automatically),
+      replace the `aria-hidden` track wrapper (`:267`) with `role="progressbar"`
+      + aria-valuemin/max/now + `aria-label="Profile completeness"`. No API change
+      (GET already returns gated `resumeFilename`, `index.ts:3658-3661`).
+- [ ] **C11-08-03 Row payout: four-way `payoutLabel` + subcopy.** Add after
+      `rewardLabel` (`CandidateReferrals.tsx:13-18`): paid→"Paid", hired→"Awaiting
+      payment", rejected→"Not payable", else→"Reward if hired"; replace the binary
+      ternary at `:93` (`paid ? "paid" : "awaiting payment"` — applied/rejected rows
+      currently claim payment is coming) with `{money(row.rewardCents)} ·
+      {payoutLabel(row)}`; subcopy `:93` → "A reward counts here only after SwiftJob
+      verifies the hire; payment follows afterwards." Frontend-only.
+- [ ] **C11-08-04 Referred-by wrapper + badge margin-top.** Move the class to a
+      wrapper div so icon is inside the pill: `ReferralPage.tsx:558-563` fragment →
+      `<div className="referral-referred-by"><ShieldCheck size={13} /><span>Referred
+      by {referredBy}</span></div>` (drop the span's class; `:10552` override then
+      hits the div as spec'd at `:6309-6321`); add `margin-top:14px` to the badge
+      rule composition at `index.css:10553` (aligns with C10-08-07; gap 6px stays).
+- [ ] **C11-08-05 Frontend idempotence belts (server done, §1.2).** Role select
+      `disabled={saving}` (`CandidateReferrals.tsx:90`); prepend dedupe
+      (`:56`): `setLinks((current) => current.some((l) => l.code === data.link.code)
+      ? current : [data.link, ...current]);` — stops a double-tap showing the same
+      link twice locally. NOT the DB partial-unique index (see not-fixable-now).
+- [ ] **C11-08-06 Copy timer + Copied feedback (was C10-08-04).** `useRef` import
+      (`:1`), `copyTimerRef` after `copied` (`:29`) + unmount clear; `copy()` (`:61-64`)
+      `clearTimeout` before arming 1800ms and `setError("")` on success; `Check`
+      icon swap + `.candidate-link-copied` tint (import `:3`, button `:91`, CSS at EOF).
+- [ ] **C11-08-07 Create-link JSON guard (was C10-08-09).** Mirror revoke at
+      `CandidateReferrals.tsx:54`: `res.json()` → `res.json().catch(() => ({ error: "" }))`.
+- [ ] **C11-08-08 Referrals load-failure gate (C9 §2.6).** Add `loadFailed` state
+      set in the effect catch (`:45`); until a load succeeds suppress stats/panels
+      (zero dashboard + false empty sentences at `:88-94`) and render alert + Retry
+      re-running `load(token)` (`:32-38`, already reusable). Mirror Profile's pattern.
+- [ ] **C11-08-09 ReferralPage sticky mobile CTA (was C10-08-08).** Exact edits in
+      `C10_08_PROFILE_REFERRALS.md` §2.5 still apply at current lines: factor
+      `ctaLabel` after `handleContinue`, reuse in sidebar button (`:594-598`),
+      insert `.sj-sticky-mobile-cta.referral-sticky-cta` bar after `.job-body`
+      close (`:607`) + `.campaign-sticky-spacer`, append the 861–900px display
+      override at CSS EOF. Zero sticky-CTA hits in `ReferralPage.tsx` today.
+- [ ] **C11-08-10 Referral activity legibility (C9 §2.1/§2.4/§2.5).** Distinct stat
+      icons (`Clock` pending / `Banknote` paid, `CandidateReferrals.tsx:89`); status
+      pill map applied→`.status-pending`, hired→`.status-live`,
+      rejected→red/`status-hidden` tint (replaces always-`status-live` at `:93`);
+      prettify slug→title client-side (`replace(/-/g," ")` + capitalise, fallback
+      "Open position"); render fetched `createdAt` (type `:10`) as muted date under
+      the email. Frontend-only.
+- [ ] **C11-08-11 Profile desktop inputs + filled-focus (C9 V-05/V-06/V-07 residuals).**
+      ≥721px: inputs/textarea 14px and include `select` in the `:5920` rule so
+      Country/Timezone match text inputs (≤720px 16px already fixed, `index.css:10515`);
+      add `.candidate-profile-form` `:focus` border/ring parity with `.app-field`
+      (keyboard `:focus-visible` already global, `:10346-10351`).
+- [ ] **C11-08-12 Save-feedback placement (C9 §1.4).** Render profile success/error
+      inside/above `.candidate-form-actions` or scroll/focus the top alert on save
+      completion (`CandidateProfile.tsx:29,35`) so "Profile saved." is visible where
+      the user clicked Save.
+- [ ] **C11-08-13 ReferralPage chrome (C9 §3.1/§3.5).** Run `heroTitle`/`heroSubtitle`
+      (`:465,468`) and `ctaLabel` (`:598`) through existing `interpolate()`; render
+      intro `<p>` (`:470-487`) only when interpolated string non-empty; error shell
+      (`:340-366`) add Retry (refetch) + Browse-roles exits and reduce the 140px
+      inline padding on mobile.
+- [ ] **C11-08-14 Shell/CV polish residuals (C9 V-04/§1.3/§2.7/§3.6).** Hide
+      `.cand-brand-label` ≤520px (`index.css:10460`); `.cand-nav-link` min-height 44px
+      inline-flex (`:10466`); `.candidate-stat-card` shadow/border to match
+      `.candidate-panel` (`:5897-5905` vs `:10498`); still `.spin`/`animate-spin`
+      under `prefers-reduced-motion` (`:2758`, blocks at `:3380` et al.); `FileText`
+      icon before "Saved CV" + button-style empty-state CTA (`CandidateProfile.tsx:35`).
+
+## C11.08 explicitly not fixable-now
+
+- Partial unique index for referral links + prod dedupe backfill (migration after
+  `024_…`, authenticated-export counts first) — residual concurrent-POST race in
+  `createReferralLink` stands until then; app-level idempotence is in (C11-08-05).
+- Profile CV upload affordance on `/candidate/profile`; completeness re-weighting
+  of the 13 equal items — product decisions, not claimed by the count fix.
+
+## C11.11 — Busy/mail verification (appended 2026-12-14; detail in `C11_11_BUSY_MAIL.md`)
+
+Verification verdict: public-activity 3-field payload + `Cache-Control: public, max-age=60` +
+empty→nothing, stats zero-filter, AnimatedNumber reduced-motion/cleanup, toast dismiss/pause/
+no-cycle/no-`aria-live`, `skipped` in MailAdmin+ReferralsAdmin, PUT 1..100000→400, service
+NaN→100, migration 024 (factory-5 UPDATE + ALTER DEFAULT 100), default 100 in repo/Drizzle/seed
+chain, per-batch 100 disclosed — all PASS in code. C10-11-04/06 and 01b remain queued above.
+
+- [ ] **C11-11-01 Toast mobile offset: add safe-area inset.** In
+      `index.css:10541` (`@media (max-width:760px){.activity-toast{bottom:92px}}`) change to
+      `bottom:calc(92px + env(safe-area-inset-bottom, 0px))`. The sticky bar
+      (`LandingPage.tsx:927-940`) is ~73px + safe-area at `z-index:60` vs toast `z-index:55`
+      (`index.css:10539`), so on notched phones (inset >~19px) the toast currently slides
+      under the bar; the spacer (`LandingPage.tsx:926`) already uses the `calc(76px +
+      env(safe-area-inset-bottom))` form. CSS-only; re-check at 390px with inset emulated.
+- [ ] **C11-11-02 MailAdmin result header: partial state when `skipped>0`.** Header at
+      `MailAdmin.tsx:700-703` keys only off `failed.length===0`, so a trim-only result shows
+      the green check + plain "Delivery result" while the summary (`:720-725`) says N not sent.
+      Treat `(result.skipped ?? 0) > 0` like the partial branch (`:704-713`): alert icon +
+      "partially delivered — N not sent (daily send limit)". Frontend-only.
+
+## C11.11 explicitly not fixable-now
+
+- Whether migration 024 is applied in production, and live header/render checks — ops/runtime
+  verification, not code (report §4).
+- Stats-band `openJobs || jobs.length` source mixing + outer guard ignoring the fallback
+  (`LandingPage.tsx:548-557`) — data-source/product call (report §1b info).
+- Raising the per-batch 100 cap (`index.ts:4254`) — chunking/Worker-budget decision carried
+  from C10_11 §2.3; server generic-400 wording for >100 batches rides with it.
+
+## C11.13 — RTL/i18n verification (detail in `C11_13_RTL_I18N.md`)
+
+Verification verdict at HEAD `edc473d`: App-level `lang`/`dir` still fixed
+(`App.tsx:201-216`, deterministic on soft-nav — residual is the semantic
+mirror of English portal/admin, a product call, not a leak); duplicate
+SiteLayout setter, dead `sd`/missing `ug`, pre-paint flash, write-only
+`sj-locale` cookie vs `Legal.tsx:169-177`, `resolveLocale` en-US collapse,
+4× `"en-GB"` date hardcodes, zero chevron flipping, and 165 codes / 168
+options vs 12 dictionaries with `TRANSLATED_LANGUAGES` (`i18n.ts:699`)
+still unused — all verified still open as queued under C10.13 above
+(C10-13-01/02/03/05/06/07/09). The `6386f4a` search fix landed half of
+C10-13-03's search item; deltas only below.
+
+- [ ] **C11-13-01 Careers search icon: move to start side in RTL (new
+      overlap).** `:10546-10547` (`6386f4a`) gave `.careers-search`
+      `padding-right:40px` and `.search-clear{left:10px}` in RTL, but
+      `.search-icon{left:13px}` (`index.css:1861`) has no RTL rule — the ×
+      (`CareersPage.tsx:350-357`) now paints over the magnifier
+      (`:338`) at the physical left, and the 40px right reserve has no
+      glyph. Append `[dir="rtl"] .search-icon{left:auto;right:13px}` at
+      EOF (or fold into the C10-13-03 logical base rules). Re-preview
+      Arabic search empty + with-query at 390/1440.
+- [ ] **C11-13-02 Extend the C10-13-03 sweep list (refreshed tally).**
+      Add live sites verified in C11: `.candidate-app-card{text-align:left}`
+      (`index.css:8020`, `CandidateApplications.tsx:367`),
+      `.success-hero-band{text-align:left}` (`:9738`,
+      `ApplicationSuccess.tsx:124`), `.activity-feed-time{margin-left:auto}`
+      (`:10538`, new landing feed), `.landing-v2-step-grid`/
+      `.landing-v2-portal-steps` `border-right` (`:6905,9403`, live
+      `LandingPage.tsx:644,756`). Skip still-dead `.faq-item` (`:1579`),
+      `.candidate-table` (`:6022`), `.trust-stat-card` (`:9242`) — CSS-only,
+      no TSX usage. Assessment/portal `text-align:left` flips ride with the
+      surface-language decision (C10.13 not-fixable list), not this sweep.
+- [ ] **C11-13-03 Hero RTL ≤900px asymmetry: verify or restore.**
+      `[dir="rtl"] .careers-hero-people{display:none}` ≤900px (`:10548`)
+      removes the collage (and its 360px hero reservation, `:7670-7671`)
+      where LTR shows photos — confirm Arabic at 390/768 has no dead band,
+      else render the bottom collage mirrored instead of hiding. Also
+      re-preview the still-untouched 901–~1150px squeeze (C10-13-04).
+- [ ] **C11-13-04 Dates: generalize the landing RTF helper.** Move
+      `formatRelativeTime` (`LandingPage.tsx:140-158`, stored-base
+      `Intl.RelativeTimeFormat` — already correct) into `lib/locale.ts` as
+      the shared helper for C10-13-06 and route `CareersPage.tsx:37-54`,
+      `CategoryLanding.tsx:78-94`, `ContactsAdmin.tsx:49-64` through it;
+      give its `:156` catch fallback the same stored base. Add
+      `LandingPage.tsx:137` (AnimatedNumber `toLocaleString()`) to the
+      C10-13-06 browser-default list. No dictionary copy needed.
+
+## C11.13 explicitly not fixable-now
+
+- Everything carried from C10.13's not-fixable list, unchanged: surface-
+  language policy (force `en/ltr` on admin/portal vs translate), switcher
+  scope A/C/D (trimming to the 12 dictionaries reverses the owner
+  requirement at `locale.ts:308-311`; more dictionaries need reviewed
+  copy), translating remaining surfaces/job content/email, Arabic webfont
+  and digit policy, and the `ArrowUpRight` flip convention (43 sites,
+  design call — excluded from C10-13-05 by default).
+- Reading the `sj-locale` cookie (C10-13-09) vs amending `Legal.tsx` —
+  either is code/copy-small, but picking one is a disclosure decision, so
+  it stays queued as-is above rather than re-listed here.
+
+## C11.06 — Tech-check verification (appended 2026-12-14; detail in `C11_06_TECHCHECK.md`)
+
+Verification verdict at HEAD `edc473d` (read-only; checker binary never run/installed/downloaded;
+regression suite deliberately not re-run — it rewrites evidence/bundle, outside this audit's
+write constraint): Windows gates at token/download/start/report PASS source-traced (browser-only
+at token+download, checker-or-browser at start+report, exact `SwiftJobWindowsChecker/1.0`
+accepted and set by the batch at `techcheckPackage.ts:247,264`; macOS UA + mobile hints rejected;
+`?platform=macos` 403 after validity). Report Windows-OS check (`index.ts:1895`) runs before
+`consumeWithReport` (`:1902`) — PASS. `PreChecks` 409-completed branch PASS end-to-end
+(`:197-206` → `application-status` poll → verified). Typing empty-guard (`:871`) and scroll
+rect-delta math (`:410-418`) fixed since C10 — PASS. Typing contrast PASS measured
+(todo 5.20:1, hint 5.39:1, cur 12.35:1, bad 11.43:1); expiry note 3.03:1 FAIL below.
+`buildMacTool` function truly gone (zero grep hits in src/runtime, no dangling import) — dead
+`TechPlatform`/`detectToolPlatform` plumbing remains, below. Token lifecycle PASS sequentially:
+30m mint TTL (`techcheck.ts:10,203`), 10m first-start window idempotent (`:236-256`), atomic
+one-use consume (`:319-331`), completed-final mint block (`:174-184`), terminal `Rejected`/`Hired`
+blocks at mint (`:159-171`)/start (`:225-235`)/consume (`:308-318`). Items below are the remainder.
+
+- [ ] **C11-06-01 Negative-gate regression coverage.** In `AUDIT/runtime/techcheck-regression.mjs`
+      (headers override works, `harness.mjs:60`): define `MAC_UA`/`WINDOWS_BROWSER_UA`/`CHECKER_UA`;
+      token POST mac-UA / Windows-UA+`sec-ch-ua-platform:'"Android"'` / empty-UA → 403
+      `windows_pc_required`; download valid token with checker UA → 403 and `?platform=macos` → 403;
+      start+report with `CHECKER_UA` → 200/200 (proves exact checker branch, not the harness
+      browser-UA fallback at `harness.mjs:49`); started report `os:'macOS 15'` → 400, token not
+      consumed, valid retry → 200; assert batch has `-UserAgent 'SwiftJobWindowsChecker/1.0'` ×2;
+      assert PreChecks source `/data\.completed/`, typing-guard disabled, `getBoundingClientRect`.
+      Re-run from main session; expect 39 + new PASS. (Suite currently has zero gate assertions.)
+- [ ] **C11-06-02 Desktop-intro Windows copy.** `AssessmentPage.tsx:725-726` blurb append “This check
+      must be downloaded and completed on a Windows PC — please open this page on a Windows computer
+      to continue.”; `:843` note drop the “On Windows,” conditional for the same explicit sentence.
+      Portal panel (`CandidateApplications.tsx:526`) and PreChecks alert (`:512-522`) already state it.
+- [ ] **C11-06-03 Delete dead macOS plumbing.** Remove `TechPlatform` (`techcheck.ts:342`) + fix header
+      comment (`:6-8`); in `index.ts` remove `type TechPlatform` import (`:39`) and
+      `detectToolPlatform` (`:1557-1559`), hardcode `platform:"windows"` in token response
+      (`:1647-1648`) and submit-time tool platform (`:1316`). Verify grep returns only audit docs;
+      run both typechecks + regression. Frontend `platform` classification is live guard logic — keep.
+- [ ] **C11-06-04 Expiry-note contrast.** `PreChecks.tsx:691` `#8a948c` (11.5px, 3.03:1 on `#fbfbf8`)
+      → `#5f6e63` (5.20:1). One line.
+- [ ] **C11-06-05 Report error-shape parity (optional).** `index.ts:1895-1901`: add
+      `ok:false, code:"windows_pc_required"` to the 400 Windows-OS rejection; keep status 400.
+- [ ] **C11-06-06 Download terminal recheck (low).** Return `application_id` internally from
+      `getStatus` (status route enumerates fields, `index.ts:1978-1987`, so no leak); download route
+      (`:1735-1745`) returns generic 410 for `Rejected`/`Hired`/missing application, matching
+      start/consume. Today bundle fetch only — no completion possible.
+
+## C11.06 explicitly not fixable-now
+
+- Atomic mint (tx/lock/partial-unique-index) — additive migration, applied outside development;
+  simultaneous same-owner mints could leave two live tokens (sequential flow verified PASS).
+- Cryptographic attestation / checker signing or repackaging — redesign + key management;
+  spoofable-UA posture is documented (`index.ts:1561-1568`). Never run/install the checker unasked.
+- Widening the Windows gate to `status`/`application-status` reads — would break the intentional
+  cross-device/409-completed resume poll; document the posture instead.
+
+## C11.09 — Admin Applications verification (appended 2026-12-14; detail in `C11_09_ADMIN_APPS.md`)
+
+Verification of `9eb6a61` against the C10-09 list: detail-modal confirm ✓,
+async `onStatusChange` chain ✓ (`void | Promise<void>`, awaited), delete
+guard ✓ (`if (deletingId) return` before confirm), row-trash
+`disabled`+`aria-label` ✓, delete refetch + page-step-back ✓, both badge
+palettes identical and AA at rest ✓ (6.71/4.73/4.74/5.45/4.94), `?status=`
+seed ✓, `?search=<uuid>` ✓, assessment summaries ✓, room-link round-trip ✓,
+`button-outline`/`modal-delete` overrides ✓ (source-order win). Partial/
+failed: busy disable is modal-local only (parent `updatingStatus` never
+passed down; footer Delete/Edit and row Eye/Pencil/Trash stay live), modal
+Delete has no `disabled`, moved rows still linger in `?status=`-filtered
+lists (C10-09-04 not in the diff), and the PATCH race double-email is open —
+server decides `shouldNotify` from a pre-read snapshot then updates
+`WHERE id` only, so concurrent requests both email.
+
+- [ ] **C11-09-01 Shared busy state + PATCH entry guard (frontend).** In
+      `Applications.tsx`: replace `updatingStatus: string | null` (`:193`)
+      with a `Set<string>` (ref-backed; add on entry, delete by id in
+      `finally` — no unconditional clear); entry guard atop
+      `handleStatusChange` (`:255-267`). Pass in-flight state into
+      `ApplicationModal` (props `:912-926`, wiring `:878-895`): disable its
+      select (`:1218`), footer Delete (`:1253-1258`) and Edit-shortlist
+      (`:1246-1252`) while busy; disable row Eye/Pencil/Trash while busy
+      (`:660-716`). Extract one `confirmStatusChange(app, next)` helper for
+      row (`:688-695`) + modal (`:1224-1226`) copy (modal gains from-status
+      + Rejected wording; New must not promise an email).
+- [ ] **C11-09-02 Server compare-and-swap + truthful re-read.** Pass the
+      snapshot status from `services/applications.ts:134` as
+      `expectedStatus` into `repositories.ts:208-229` and add
+      `eq(applications.status, expectedStatus)` to the `WHERE`; only the
+      winner updates → only the winner emails (`applications.ts:168-178`).
+      Distinguish conflict (row existed, CAS missed) from not-found;
+      route (`index.ts:3175-3177`) → `409 {error:"Status was just changed
+      — reload and retry"}`; frontend parses 409 (`:306-309`) → warning
+      notice + `refreshNonce++`, no `alert`. Return the updated row from
+      the UPDATE (`returning()`) instead of re-reading into null after a
+      successful update+email (`applications.ts:205-206`).
+- [ ] **C11-09-03 Filter coherence after PATCH (C10-09-04 carried).** In
+      the success merge (`Applications.tsx:334-343`): if `statusFilter` set
+      and `data.application?.status !== statusFilter`, remove the row
+      locally AND `setRefreshNonce(n=>n+1)` (server totals/backfill).
+      Keep the `selectedApp` merge (`:344-351`) so the open modal is
+      truthful.
+- [ ] **C11-09-04 Delete busy completion + error fidelity.** Pass
+      `deletingId` into `ApplicationModal`; modal Delete
+      `disabled={deletingId === application.id}` + `Loader2` swap (`:1253-
+      1258`); row trash `disabled={deletingId !== null}` (`:710`) +
+      `Loader2` swap; `onDelete` type/wiring → `void | Promise<void>`
+      awaited (`:924,892`). Parse delete error JSON (`:384`, mirror
+      `:306-309`); confirm text (`:369`) gains `app.email`+`app.position`.
+- [ ] **C11-09-05 Badge hover-proof tints + dot + grey cleanup.** Replace
+      alpha fills (`Applications.tsx:151`, `Overview.tsx:227`) with opaque
+      tints (New `#ecebfa`, Reviewing `#f4efe6`, Shortlisted `#e5f1ee`,
+      Rejected `#f8e8e8`, Hired `#e7f1eb`) so row-hover compositing
+      (`index.css:7464-7465`) can't drop Reviewing/Shortlisted/Hired under
+      AA (currently 4.24/4.27/4.44 hovered). Add dot span to Overview
+      recent badge (`Overview.tsx:224-233`). Delete dead
+      `ASSESSMENT_STATUS_COLORS` (`Applications.tsx:39-43`); append
+      `.assessment-badge-new{color:#475569}` /
+      `.assessment-badge-none{color:#5f6e82}` (`index.css:4312-4320`).
+- [ ] **C11-09-06 CSS hardening carry-over.** EOF of `index.css`: bump to
+      `.admin-shell .button.button-outline` / `.button.modal-delete`
+      (beat `button[type="submit"]` 0,2,1 at `:7698`); add `.admin-shell
+      .button.button-sm` (mirror `:7957-7961`); add `.admin-shell
+      .action-btn-danger` rest/hover (beat teal `:6081` over `:3995`) and
+      `.action-btn:disabled{opacity:.45;cursor:wait}` (no such rule today).
+- [ ] **C11-09-07 Server delete reporting/audit (C10-09-03 carried).**
+      Fetch before delete or return `{id,email,position}` from
+      `deleteApplication` (`applications.ts:217-231`) so route
+      `logActivity` (`index.ts:3243-3248`) carries `targetEmail`+detail;
+      surface the retained-for-retry message (`applications.ts:226`) in
+      the 500 body instead of flattening (`index.ts:3251-3254`).
+- [ ] **C11-09-08 ShortlistModal honesty + Overview chips + search test
+      carry-overs.** Edit mode: notify checkbox disabled/unchecked +
+      "Email is sent only when the status changes" helper, submit label
+      forced "Save Changes" (`Applications.tsx:1433,1564-1580,1603-1609`);
+      `text-slate-400`→`text-slate-600` (`:1541,1557`). Overview chips
+      (`Overview.tsx:160-172`) → `<Link href="/admin/applications?status=…">`
+      all five statuses. Extract search predicate (`index.ts:2961-2978`)
+      as pure helper + node test (exact/uppercase-UUID, name substring).
+
+## C11.09 explicitly not fixable-now
+
+- Two-admin email semantics beyond CAS (deliberate sequential changes
+  emailing per change) and any transactional-outbox dedupe — product/design
+  call beyond C11-09-02.
+- Canonical `meetLink` vs `roomLink` retirement (prefill/resolution still
+  fall back to `meetLink`) + dead `backgroundUrl`; resend-email-on-no-op
+  as a feature — carried from C10.09.
+- Full URL-driven filter sync vs seed-only `?status=`/`?search=`; delete
+  policy (typed confirm/soft-delete/`footprints` cleanup) — carried.
+
+## C11.12 — Keyboard/focus verification (appended 2026-12-14; detail in `C11_12_KEYBOARD_FOCUS.md`)
+
+Verification verdict at HEAD `edc473d`: `:focus-visible` restoration
+(`index.css:10555`, `6386f4a`) **wins** for apply fields / careers search /
+filter selects / assessment textarea — equal specificity to the gutting
+`:focus` rules, later source order, unlayered both sides; dropzone is
+keyboard-operable (`JobPage.tsx:1502-1513`, `9eb6a61`); new-file remove has
+`aria-label="Remove selected file"` + 36px min (`:1544-1545`); assessment
+options have `aria-pressed` + `disabled={step==="submitting"}`
+(`AssessmentPage.tsx:944-948`); title-only admin row actions **14** (was 15 —
+Applications delete now row-labelled, `Applications.tsx:713`). Still open:
+all 11 modals (R1), portal-password outline (R2), dropzone nested-remove
+keyboard interception (R3). C10-12-01 is 4/5 done (password rule missed);
+C10-12-02 done for label/dropzone (nesting + saved-CV target remain);
+C10-12-03/06 partially superseded (assessment error now focuses, `:113`);
+C10-12-08 untouched.
+
+- [ ] **C11-12-01 [P1] Modal keyboard floor ×11 (R1; C9-13-03/C10-12-03).**
+      Shared handler/hook for every `.modal-overlay`: Escape-to-close
+      honouring the ShortlistModal submitting guard (`Applications.tsx:1440-1442,1496`
+      — reuse for Jobs/Campaigns/Referrals editors + Import while busy),
+      initial focus to dialog/close button, return focus to the opener,
+      `role="dialog" aria-modal="true" aria-labelledby` on the 10 without
+      (NextStepFlow `:212-218` already has them; it additionally needs
+      Escape + click-out decision — overlay at `:212` has no `onClick`).
+      Full trap vs floor stays the C10-12-03 pattern decision; Radix
+      `ui/dialog.tsx` (unused by pages) is the alternative to hand-rolling ×11.
+- [ ] **C11-12-02 [P1] Portal password outline — the missed fifth rule (R2;
+      completes C10-12-01).** Add `.password-row input:focus-visible{outline:2px solid #14532d;outline-offset:1px}`
+      to the `:10555` restoration (0-2-1 beats `.password-row input:focus`
+      `index.css:9862-9865` by source order), or delete `outline:none` there.
+      Consumer `CandidatePasswordForm.tsx:48-52`. Optionally delete/neutralise
+      dead `.contact-form …:focus{outline:0}` (`:1670-1676`, no tsx consumer).
+- [ ] **C11-12-03 [P2] Dropzone nested-remove keyboard fix (R3/R8).** In
+      `JobPage.tsx:1502-1554`: stop keydown propagation on both remove buttons
+      (or move them outside the `role="button"` div) so Enter/Space removes
+      instead of bubbling to the zone handler (`:1508-1513`) and opening the
+      picker; refocus the dropzone after removal (focus currently drops to
+      body); give the saved-CV remove (`:1525-1535`) the new-file branch's
+      inline `minWidth/minHeight:36` (currently bare 24×24 from
+      `.upload-remove`, `index.css:2702-2712`). Optional same-pass:
+      `id` the dropzone and point the label (`:1479`) at it.
+- [ ] **C11-12-04 [P2] Name the remaining 14 title-only row actions (R4;
+      C9-13-04 remainder).** Copy each `title=` into `aria-label=` (keep
+      `title=`), row-specific where a name exists, mirroring Applications
+      delete (`Applications.tsx:713`): Applications View/Edit-shortlist
+      `:663,671`; Campaigns Copy/Open/Edit/Delete `:672,685,693,701`;
+      Jobs Hide-Publish/Edit/Delete `:942-946,957,965`; Referrals
+      Copy/Edit/Edit-page/Delete `:1481,1492,1499,1506`; Contacts Delete `:545`.
+- [ ] **C11-12-05 [P3] AdminLogin landmark + skip link (R5; C10-12-08).**
+      Wrap `AdminLogin.tsx:96` content in `<main id="admin-login-content"
+      tabIndex={-1}>` + `sj-skip-link` mirroring `AdminLayout.tsx:191,264-266`;
+      give the error-dismiss × (`:118-134`) ≥24px padding/min-size.
+- [ ] **C11-12-06 [P3] De-fragilise focus outlines (R6).** Delete
+      `outline:0/none` from the live gutting `:focus` rules (`:1854,1946,2622,3238,9862`)
+      instead of relying on `:focus-visible` restoration (covers mouse focus
+      too), and drop base `outline:none` on the rescued set (`:3852,3865,4008,4904,5685,7045`)
+      so keyboard outline no longer depends on the `:10346` tie-break.
+
+## C11.12 explicitly not fixable-now
+
+- Full modal focus *trap* / Radix adoption vs the Escape+initial+return floor,
+  and NextStepFlow click-out — interaction-pattern decisions (C11-12-01 floor
+  can land first).
+- Radiogroup arrow-key/roving-tabindex semantics for assessment options
+  (`aria-pressed` interim verified operable, `AssessmentPage.tsx:946`) —
+  semantics decision carried from C10_12 §9.
+- Translated `aria-label`s for the 14 title-only actions — English strings
+  exist (copy title→aria-label per C11-12-04); localized variants need
+  supplied copy.
+
+## C11.07 — Assessment fix verification (appended 2026-12-14; detail in `C11_07_ASSESSMENT.md`)
+
+Verified landed at HEAD `edc473d`, not repeated: `prevStepRef` scroll guard
+(no reset on `questions→submitting` / `submitting→questions`, reset elsewhere,
+`AssessmentPage.tsx:98-105`), submit-error scroll + `focus({preventScroll:true})`
++ `role="alert"` (`:107-115,:990-999`), options/textarea/Submit disabled while
+submitting (`:945,:970,:1040`), visible Saving/Saved/error mutual exclusion
+(`:1001-1035`), `savedAt` on both session writes + pick-newer (`:343,:978,:363-387`),
+progressbar aria (`:914-926`), submit-409 → done (`:430-447`), session clear on
+the three answer-bearing done paths (`:180,:434,:471`), neutral locked heading
+(`:607`), gate excludes `submitting` + Recheck in checking *and* blocked
+(`:484-486,:516-540`), Windows-PC instruction copy (`:492,:757`). Frontend
+typecheck passes. Remainder below completes the C10-07 items the delta left open.
+
+- [ ] **C11-07-01 Retry-save lock + placement (completes C10-07-04).** Add
+      `disabled={step === "submitting"}` to the Retry-save button
+      (`AssessmentPage.tsx:1019-1033` — still live during the submit POST and
+      the file's only enabled control while submitting); move the button out
+      of the `role="alert"` div (`:1016-1034`); clear
+      `pendingDraftSaveRef` + the debounce timer in the handler so it cannot
+      double-POST the same draft ≤450ms later.
+- [ ] **C11-07-02 Draft status state hygiene + persistent region (completes
+      C10-07-03).** In `scheduleDraftSave` (`:268-287`) reset
+      `draftRetryRef = 0` and clear `draftSaveError`/`draftSaved` when a fresh
+      edit starts a new save (today the post-exhaustion edit gets one attempt,
+      not a full budget, and "Progress saved" stays stale through the 450ms
+      debounce — `draftSaved` is only cleared when the queued save starts,
+      `:223`). Then replace the two conditionally-mounted bottom status
+      elements (`:1001-1013`) with one always-mounted `aria-live="polite"`
+      region beside the progress badge (`:910-912`) whose text swaps
+      Saving…/Saved/Couldn't save; give the failure banner the same
+      scroll-into-view treatment as the submit error. Visible mutual
+      exclusion itself is done — do not re-litigate it.
+- [ ] **C11-07-03 `handleStart` timestamp + session-value hardening
+      (C10-07-07, still open).** Treat `NaN` `serverAt` as 0
+      (`AssessmentPage.tsx:371-373` — today an unparseable `updatedAt` makes
+      the server draft always win); validate parsed session `mcq` values are
+      integers in range before `setAnswers` (`:377-382`) so a corrupt copy
+      cannot poison every later draft save with 400s.
+- [ ] **C11-07-04 Cancel draft-retry timer on submit settle (C10-07-08,
+      still open).** Clear `draftSaveTimerRef` + `pendingDraftSaveRef` when
+      `handleSubmit` settles (success / 409 / locked / error return,
+      `:429-482`): the expedited save's 2s retry (`:253-258`) currently
+      survives `flushPendingDraftSave` into the submit POST and can fire
+      behind the done screen.
+- [ ] **C11-07-05 Device-gate remainder (completes C10-07-06).** Delete the
+      dead render-time mobile intro branch (`:728-772`, divergent `/login`
+      exit at `:764`) now that the gate owns blocked rendering; in the
+      checking branch (`:493-526`) add a spinner, `aria-live="polite"`, and a
+      neutral eyebrow in place of "COMPUTER REQUIRED" (`:509`). Note the
+      submit-*failure* return to `questions` re-engages the gate (`:484-486`)
+      — if a verdict flipped mid-POST, the set `submitError` is unreachable
+      behind it (C11_07 F1); consider suppressing the gate while
+      `submitError` is set.
+- [ ] **C11-07-06 Done-branch hygiene (low).** Call the same
+      `sessionStorage.removeItem(swiftjob_assessment_<id>)` on the secondary
+      done branches that lack it — load-time tech-only done (`:190-191`),
+      PreChecks-complete `payload.result` done (`:703-705`), `handleStart`
+      `!config` done (`:391`) — and guard the done score sentence with
+      `maxScore > 0` (`:643-644`, C9-07-12 remainder) so a field-less 409
+      body cannot render "0 of 0". Also honour `prefers-reduced-motion` in
+      the submit-error smooth scroll (`:110`); the `#d64545` contrast half
+      stays queued as C9-07-14.
+
+## C11.07 explicitly not fixable-now
+
+- Pick-newer cross-clock/multi-tab semantics — needs a server-issued
+  revision in the draft payload or per-field merge (backend change).
+- Touchscreen-laptop hard-block policy (`deviceGuard.ts:81-84`) — product
+  decision; the blocked-state Recheck UI now exists and is verified.
+- Per-status locked copy for Rejected/Hired (needs application status in the
+  load payload) and radio semantics — carried from C9-07/C10-07 sections.
+- Live authenticated verification of submit-failure focus+scroll and
+  intro→checks→questions scroll entry at 1440/390 — needs a valid assessment
+  link; code-traced only this cycle.
+
+## C11.02 — Careers/JobPage C10-fix verification (appended 2026-12-14; detail in `C11_02_CAREERS_JOB.md`)
+
+Verification at HEAD `edc473d` (fixes in `6386f4a`; measured on local preview,
+static fallback): search wrap ✓ (input 356px @390 / 286px @320), bar cap ✓
+now on `.careers-controls-bar` — open bar **439px = 52% @390×844**
+(scrollHeight 457 > clientHeight 438), **364px = 52% @320×700**, remote tag ✓
+5.25:1, Save pill ✓ 44px + slate-500. Partial: RTL collage (desktop mirror ✓
+zero glyph overlap; ≤900 hidden ✓ but 300–360px hero reserve left empty),
+card CTA (touch/focus reveal ✓; AR glyphs still 73px under the Save pill,
+focus-Save kills the cue), form padding (inline fixed at 21px; top 60px →
+16px not restored, no ≥900px step), footer spacer (JobPage footer clears the
+71px bar by 5px @390; rule is global and fixed-76px vs safe-area). Not fixed:
+≤900px sidebar duplicate (y3272 @768 / y3918 @390; 861–900px still has neither
+sidebar-persistence nor sticky bar) and related pop-in (168px section,
+216px shift @390, identical to C10).
+
+- [ ] **C11-02-01 RTL hero dead reserve.** `@media (max-width:900px){[dir="rtl"] .careers-hero{padding-bottom:0}}`
+      (`index.css:10548` hides the collage; `:7670-7684` reserve remains).
+      Re-test AR @768/@390 hero height vs EN.
+- [ ] **C11-02-02 Save pill logical side (C10-02-03 carried).**
+      `CareersPage.tsx:116` `right:24` → `insetInlineEnd:24`. Re-test AR CTA
+      glyph vs pill rect (currently 73px overlap @1440).
+- [ ] **C11-02-03 CTA reveal on Save focus.** Class the card wrapper
+      (`CareersPage.tsx:60-67`) + `.job-card-shell:focus-within .job-card-cta{opacity:1}`
+      appendage; Save is a sibling outside the `<Link>` today (focus → opacity 0).
+- [ ] **C11-02-04 Form-section top + desktop step.** Replace
+      `padding:16px 20px 24px` (`index.css:10545`) with
+      `padding:60px 24px 24px` + `@media (min-width:900px){padding-inline:40px}`.
+      Re-test header gaps (now 21px left / 17px top @390).
+- [ ] **C11-02-05 Scope footer spacer to JobPage + safe-area.** Replace global
+      `.site-footer{margin-bottom:76px}` (`index.css:10516`) with a JobPage-scoped
+      `calc(76px + env(safe-area-inset-bottom,0px))` rule. Re-test: Careers @390
+      strip gone; JobPage @390 footer still clears bar.
+- [ ] **C11-02-06 Hide ≤900px sidebar (C10-02-06 carried).**
+      `@media (max-width:900px){.job-sidebar{display:none}}` + sticky-bar hide
+      `min-width:861px`→`901px` (`index.css:10406-10410`) to close the 861–900px
+      no-persistent-Apply band (measured y3275 @861 / y3277 @900, bar none).
+- [ ] **C11-02-07 Reserve related-roles space (C10-02-08 carried).**
+      Skeleton/min-height ~216px while loading (`JobPage.tsx:955-971` currently
+      conditional-mounts; shift measured 216px @390). Fetch parallelisation = P4a.
+- [ ] **C11-02-08 Search icon logical + panel wiring.**
+      `[dir="rtl"] .search-icon{left:auto;right:13px}` (icon still `left:13px`,
+      measured x30 @320 AR; padding/clear already logical at `:10546-10547`);
+      `id="careers-filters"` + `aria-controls` (`CareersPage.tsx:359-381`).
+- [ ] **C11-02-09 Search font on coarse pointers (C10-02-10 carried).**
+      `@media (pointer:coarse){.careers-search{font-size:16px}}` — still 13px
+      measured @390/@320 touch.
+
+## C11.02 explicitly not fixable-now
+
+- Translating hardcoded strings (sidebar CTA copy beyond existing keys, Save
+  labels, filters, FAQ, form) and job-content localization — supplied copy
+  needed (carried from C9/C10).
+- Sidebar hide-vs-restructure as a design, sticky-bar hide-when-form-in-view,
+  collage art direction ≤560px — product calls; C11-02-06 is the CSS interim.
+
+## C11.05 — Candidate verification residuals (detail in `C11_05_CANDIDATE.md`)
+
+All claimed candidate fixes verified live at HEAD `edc473d` (fixes in `6386f4a`):
+Applications header wrap, zero-apps subtitle, token-email chip + capitalisation,
+Overview displayName fallback, profile lockout, saved-snapshot completeness
+(13 incl. CV, progressbar aria, missing list), resume wrap/stack, next-step
+stack, link-actions flex, Revoke red, ghost rule, `--forest` — PASS. Items
+already queued and not repeated: C11-08-01 (load-failed hint/bar guard + muted
+contrast), C11-08-02 (Overview completeness 13-sync), C10-05-10 (detail chrome).
+
+- [ ] **C11-05-01 [P3] Zero-Overview trim remainder (completes C10-05-09).**
+      Greeting/subtitle now agree with the chip, but at `applications.length===0`
+      Overview still renders "View all" (`CandidateOverview.tsx:225-227`,
+      unconditional) into the empty list and the bottom "Browse open roles"
+      CTA (`:278-283`) duplicates the empty-panel link (measured 2× `/careers`
+      CTAs at zero). Render the heading row's "View all" and `.cand-overview-cta`
+      only when `applications.length > 0`; keep the in-panel Browse link.
+- [ ] **C11-05-02 [P3] `.button-sm` parity remainder (second half of C10-05-03).**
+      Ghost is defined (`index.css:10550-10551`, verified), but
+      `.cand-shell .button-sm` is still min-height only (`:10510`). Add the
+      site-shell recipe (`:7957-7961`): `padding:0 14px; font-size:11px`
+      alongside `min-height:40px`, so Copy/Revoke/Sign out stop using the
+      base `.button` padding/font. CSS-only at EOF.
+- [ ] **C11-05-03 [P3, latent] Empty-string email fallbacks.** Overview
+      `emailFallback`/email (`CandidateOverview.tsx:116-131`) and the
+      Applications email prop (`CandidateApplications.tsx:309`) use `??`, so
+      an empty-string `applications[0].email` would block the token fallback
+      (chip hidden, greeting "there"). Switch those three sites to `||`
+      (token decode already returns `null` for blank claims,
+      `candidateAuth.ts:42-57`). Latent hardening — the API's email field is
+      required today; no behaviour change for well-formed payloads.
+- [ ] **C11-05-04 [P3] Load-failed "No saved CV" assertion (delta of C11-08-01).**
+      C11-08-01 guards the hint+bar, but the CV strip in `CandidateProfile.tsx:35`
+      still renders "No saved CV is attached to your profile yet" whenever
+      `form.resumeFilename` is null — which is always true after a failed load,
+      asserting "none" where the state is "unknown" (measured in fail mode).
+      Gate the strip's empty text on `!loadFailed` (render nothing there while
+      failed; the Retry button already explains the state), or source the strip
+      from `savedProfileValues.resumeFilename` for consistency with the count.
+
+## C11.05 explicitly not fixable-now
+
+- Capitalising/normalising stored `fullName` for display — presentation/data
+  policy; email-derived names already capitalise (first letter) consistently
+  in chip and hero (report §2 R5).
+- Whether CV counts toward completeness / equal 13-item weighting — product
+  definition (carried from C11_08); count mechanics verified as built.
+- Merging `.cand-*` / `.candidate-*` shell generations — design-system
+  decision carried from C10.05 §4.
+
+## C11.10 — Admin ops/settings verification (from `C11_10_ADMIN_OPS.md`)
+
+Verified landed — not repeated: `.admin-alert-ok` cascade (8.19:1),
+save-notice timer clearing, echo merge, JobsAdmin 401 on all four fetch
+sites, expired-job filters with Mail server backstop, contacts
+extended-field storage chain (migration 023 + startup guard), gauge
+progressbar aria, card-2 `!loaded` disable, ContentEditor input disable,
+Mail Send checklist disable, picker header visible count. Remaining:
+
+- [ ] **C11-10-01 Decouple limit-save refetch from save success (§4;
+      C10-10-06).** Wrap `Settings.tsx:166-170` status refetch in its own
+      try/catch: on refetch failure keep the old gauge and still
+      `flashSavedNotice("Daily send limit saved.")`. (`adminFetch` throws
+      on non-OK, so `statusRes.ok` at `:167` is dead — remove or rely on
+      the catch. Optionally resync `limitInput` from the PUT `{settings}`
+      echo, currently ignored at `:159-163`.) Same-pass nit: disable each
+      card's controls while the *other* card is saving.
+- [ ] **C11-10-02 Gauge denominator + states (§5; C10-10-07 remainder).**
+      Reword `Settings.tsx:282-285` to "Sent today: X of Z · Remaining: Y";
+      add amber at ≥75% / red + "Limit reached" at remaining 0 (reuse
+      existing status palette on `.overview-progress-bar`,
+      `index.css:8502-8507`); render an explicit "usage unavailable" line
+      when `sendStatus` is null instead of collapsing (`:280`); add
+      `font-variant-numeric: tabular-nums` to `.settings-gauge`
+      (`index.css:8621-8632`). Progressbar aria (`:287-294`) verified —
+      do not redo.
+- [ ] **C11-10-03 ContentEditor seed-failure state (§6; C10-10-02).**
+      Track `seedFailed` in `openContentEditor`
+      (`ReferralsAdmin.tsx:921-950`): on throw/non-ok/malformed set an
+      error + Retry (re-run the seed fetch) instead of leaving
+      `editorSeed` null forever behind perpetual "Loading current
+      content…" (`:451-459`); gate the preview (`:395-418`) on
+      `seedReady`; fix the now-false "fall back to the global defaults"
+      comment (`:946`).
+- [ ] **C11-10-04 ContentEditor request-sequence guard (§6;
+      C10-10-01 remainder).** Add a sequence ref (or AbortController) in
+      `openContentEditor` so a late seed fetch cannot populate a
+      reopened selected/global editor (cross-referral baseline at
+      `:985-990`; global-defaults overwrite via `:1648,1660` + PUT
+      `:961-975`); null `editorSeed` on global open (`:1193`); gate Reset
+      (`:426`) on `seedReady` or explicitly exempt it in a comment.
+- [ ] **C11-10-05 Picker hidden/dedupe/total/empty honesty (§8;
+      C10-10-04 remainder).** Show "N selected · M hidden by search" in
+      the header (`MailAdmin.tsx:962`) and warn before dropping hidden
+      selections at Add (`:1041`, parent unmount `:763-777`); count
+      additions after the parent's dedupe (`:764-769`) in the button
+      label or a post-add notice; label the header count "loaded"
+      (`:962`, first 100-row page `:846-847`); split the empty state
+      (`:991-995`) into load-error / no-data / no-match with Clear search.
+- [ ] **C11-10-06 Mail checklist comment + stale-slug red row (§7).**
+      Qualify the comment at `MailAdmin.tsx:301-303`: the two hard-coded
+      `ok: true` rows (`:335-343`) are asserted, not enforced by
+      `handleSend` — derive Send's disabled state from the enforced
+      subset only (C10-10-03's original suggestion). Optionally make the
+      referral row `ok` require `jobSlug ∈ availableJobs` so an expired/
+      deactivated retained slug shows red instead of enabling Send into
+      the server's "role no longer open" rejection (`index.ts:4290-4295`;
+      backstop itself verified, keep it).
+- [ ] **C11-10-07 Settings notice placement/role/cleanup (§2;
+      C10-10-08 remainder).** Add `role="status"` to the banner
+      (`Settings.tsx:264-269`); render the notice in each card's save row
+      (or scroll/focus it on save) so card-2 confirmation is not
+      off-screen; clear `savedNoticeTimerRef` on unmount. Timer clearing
+      itself (`:100-102`) verified — do not redo.
+- [ ] **C11-10-08 Contacts display cheap step (§11; C10-10-09).**
+      Declare city/country/source/notes/referredBy/jobTitle/meetingUrl
+      on `ContactRow` (`ContactsAdmin.tsx:23-34` — API already returns
+      them, `index.ts:4953-4956`) and render city/country under the
+      address cell (`:473-478`). Storage verified end-to-end; this is
+      display only.
+- [ ] **C11-10-09 ContentEditor preview tokens + Email preview (§6;
+      C10-10-02 second half).** Teach `interpolatePreview`
+      (`ReferralsAdmin.tsx:222-225`) the documented `{referredBy}` token
+      (hint `:99`; add a sample value beside `previewVars` `:303`) and
+      add an Email-tab preview (subject/greeting/body/closing) — the
+      tab currently edits blind (`:395`).
+
+## C11.10 explicitly not fixable-now
+
+- Whether the picker should *preserve* hidden selections across search
+  (add-all-selected semantics) instead of warn-and-drop (C11-10-05 takes
+  the warning half) — behaviour decision.
+- Full Contacts column set for the seven stored-but-invisible fields
+  (beyond the C11-10-08 cheap step), or stopping storage instead —
+  product/design decision carried from C10-10-09.
+- Campaign save-side `jobSlug` validation (reject/warn when the
+  destination is expired/hidden; currently accepted,
+  `services/campaigns.ts:44-86`) — backend behaviour decision; the
+  expired placeholder mislabel (`CampaignsAdmin.tsx:356`) can be
+  copy-fixed with it.
+- Whether migration 023 is applied in production, and live gauge/mail
+  behaviour — ops checks, not code (startup guard `services/schema.ts:78,111`
+  fails loudly if absent).
+
+## C11.14 — Suite/security verifier (HEAD `edc473d` = `origin/main`)
+
+Full record: `C11_14_SUITE_SECURITY.md`. On HEAD: encoding PASS,
+schema-guard 47/27/24 PASS, all typechecks PASS, tsx 157/157 PASS,
+build PASS, runtime regressions 15+7+39+4+5 = 70/70 PASS in CI order
+(first attempt, no retry), S1–S5 spot-checks PASS.
+
+- [ ] **C11-14-01 [P1, process] Re-run the full suite on the settled C11
+      tree before any deploy claim beyond `edc473d`.** Parallel sessions
+      edited the shared tree during verification (frontend 23:17-23:22,
+      re-verified 23:23; backend 23:24:48 — after all suite runs — with
+      the dirty tree failing workers typecheck at 23:25:20 on the
+      in-flight `workers-api/src/index.ts:5131` edit). HEAD itself is
+      verified and equals `origin/main`, but no uncommitted C11 change
+      is covered. Once edits land/are committed: `node
+      scripts/check-encoding.mjs`, `node scripts/check-schema-guard.mjs`,
+      the three CI typechecks, the verbatim `ci-cd.yml:57` tsx command,
+      `pnpm run build` (frontend), and the five `AUDIT/runtime/*`
+      regressions in CI order.
+- [ ] **C11-14-02 [P3, anchoring] Submit-gate status-code asymmetry
+      persists at HEAD (was C10 R4).** Submit returns 400 without a
+      `code` for a missing tech check (`workers-api/src/index.ts:1300-1303`)
+      while draft returns 403 `tech_check_required` (`:1462-1469`).
+      Enforcement is identical; aligning codes is behaviour-safe
+      (frontend keys off `code`/`error`) but is a backend contract
+      change with zero security impact — only fix if touching that
+      endpoint anyway.
+
+## C11.14 explicitly not fixable-now
+
+- Closing the referral-only mail-budget scope (R1) or assessment
+  GET-query identity transport (R2) — product/endpoint-contract
+  decisions already tracked from C10.14/C10.11; gates verified as built.
+- Judging the 23:24:48 in-flight backend edits themselves — their
+  owning session's re-run (C11-14-01) covers them; this verifier only
+  recorded that they are additive hardening by diff inspection.

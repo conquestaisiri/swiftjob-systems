@@ -236,6 +236,8 @@ function ContentEditor({
   scope,
   onReset,
   seedReady = true,
+  seedError,
+  onRetrySeed,
 }: {
   content: ContentMap;
   onSave: (content: ContentMap, opts: { applyToAll: boolean }) => Promise<void>;
@@ -246,6 +248,9 @@ function ContentEditor({
   /** False while the per-referral seed is still being fetched — saving before
    *  it lands would diff against the wrong baseline and clobber overrides. */
   seedReady?: boolean;
+  /** Set when the per-referral seed fetch failed — editor stays locked. */
+  seedError?: string;
+  onRetrySeed?: () => void;
 }) {
   const [draft, setDraft] = useState<ContentMap>(content);
   const [activeTab, setActiveTab] = useState<ContentTab>("Page");
@@ -339,6 +344,25 @@ function ContentEditor({
             <div className="admin-alert" style={{ marginBottom: 18 }}>
               <AlertCircle size={18} />
               <span>{error}</span>
+            </div>
+          )}
+          {seedError && (
+            <div
+              className="admin-alert"
+              role="alert"
+              style={{ marginBottom: 18 }}
+            >
+              <AlertCircle size={18} />
+              <span>{seedError}</span>
+              {onRetrySeed && (
+                <button
+                  type="button"
+                  className="button button-sm button-outline"
+                  onClick={onRetrySeed}
+                >
+                  Retry loading
+                </button>
+              )}
             </div>
           )}
           {isSelected && (
@@ -739,6 +763,7 @@ export function ReferralsAdmin({ token }: { token: string }) {
   // Seed for the per-referral editor: the merged (global + overrides) content of
   // the first selected referral, so admins edit what the referral actually sees.
   const [editorSeed, setEditorSeed] = useState<ContentMap | null>(null);
+  const [editorSeedError, setEditorSeedError] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sending, setSending] = useState(false);
   const [batchCount, setBatchCount] = useState<string>("");
@@ -922,6 +947,7 @@ export function ReferralsAdmin({ token }: { token: string }) {
     async (ids: string[]) => {
       setContentOpen({ type: "selected", ids });
       setEditorSeed(null);
+      setEditorSeedError("");
       // Seed the per-referral editor with the first referral's merged content so
       // the admin edits what that referral actually sees (its own overrides
       // layered over the global defaults), rather than the global defaults alone.
@@ -940,10 +966,20 @@ export function ReferralsAdmin({ token }: { token: string }) {
           const data = await res.json();
           if (data?.content && typeof data.content === "object") {
             setEditorSeed(data.content);
+          } else {
+            setEditorSeedError(
+              "Could not load this referral's current content. The editor stays locked until it loads.",
+            );
           }
+        } else {
+          setEditorSeedError(
+            "Could not load this referral's current content. The editor stays locked until it loads.",
+          );
         }
       } catch {
-        /* fall back to the global defaults as the seed */
+        setEditorSeedError(
+          "Could not load this referral's current content. The editor stays locked until it loads.",
+        );
       }
     },
     [token],
@@ -1659,6 +1695,12 @@ export function ReferralsAdmin({ token }: { token: string }) {
           seedReady={
             contentOpen.type === "selected" ? editorSeed !== null : true
           }
+          seedError={editorSeedError}
+          onRetrySeed={() => {
+            if (contentOpen.type === "selected") {
+              void openContentEditor(contentOpen.ids);
+            }
+          }}
           onReset={
             contentOpen.type === "selected"
               ? () => revertSelectedToDefaults(contentOpen.ids)

@@ -629,6 +629,19 @@ await (async () => {
   check('Candidate can request a new one-time link after an unstarted link expires', () => {
     assert.match(refreshedC, /^[a-f0-9]{48}$/);
   });
+
+  const androidUA = { 'user-agent': 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36' };
+  const tokenAndroid = await h.request('/api/tech-check/token', { method: 'POST', body: statusBody(applicationC, candidateC.email, candidateC.referenceCode), headers: androidUA });
+  check('Token issuance rejects a mobile user-agent', () => {
+    assert.equal(tokenAndroid.status, 403);
+    assert.equal(tokenAndroid.data.code, 'windows_pc_required');
+  });
+  const downloadAndroid = await h.request(`/api/tech-check/download/${refreshedC}`, { headers: androidUA });
+  check('Download rejects a mobile user-agent', () => assert.equal(downloadAndroid.status, 403));
+  const startCheckerUA = await h.request(`/api/tech-check/start/${'b'.repeat(48)}`, { method: 'POST', headers: { 'user-agent': 'SwiftJobWindowsChecker/1.0' } });
+  check('Checker user-agent passes the Windows gate (410 for unknown token, not 403)', () => assert.equal(startCheckerUA.status, 410));
+  const reportNonWindows = await h.request(`/api/tech-check/report/${refreshedC}`, { method: 'POST', body: { os: 'macOS 14', cpu: 'Synthetic CPU', ramGB: 8 }, headers: { 'user-agent': 'SwiftJobWindowsChecker/1.0' } });
+  check('A non-Windows report is rejected before consuming the token', () => assert.equal(reportNonWindows.status, 400));
 })();
 
 console.log(JSON.stringify(checks, null, 2));

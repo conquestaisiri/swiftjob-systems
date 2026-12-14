@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, Copy, Link2, Loader2, Plus, Trash2, UserRound, WalletCards } from "lucide-react";
 import { CandidateLayout } from "@/components/CandidateLayout";
@@ -27,6 +27,7 @@ export function CandidateReferrals() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState("");
+  const copyTimerRef = useRef<number | null>(null);
   const [error, setError] = useState("");
 
   const load = async (activeToken: string) => {
@@ -51,7 +52,7 @@ export function CandidateReferrals() {
     setSaving(true); setError("");
     try {
       const res = await fetch(`${API_BASE}/api/candidate/referrals`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ jobSlug: jobSlug || undefined }) });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({ error: "" }));
       if (!res.ok) throw new Error(data.error || "Could not create link");
       setLinks((current) => [data.link, ...current]); setJobSlug("");
     } catch (err) { setError(err instanceof Error ? err.message : "Could not create link"); }
@@ -59,7 +60,7 @@ export function CandidateReferrals() {
   };
 
   const copy = async (row: LinkRow) => {
-    try { await navigator.clipboard.writeText(row.url); setCopied(row.code); setTimeout(() => setCopied(""), 1800); }
+    try { await navigator.clipboard.writeText(row.url); setCopied(row.code); setError(""); if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current); copyTimerRef.current = window.setTimeout(() => setCopied(""), 1800); }
     catch { setError("Copy failed. Select the link and copy it manually."); }
   };
 
@@ -90,7 +91,7 @@ export function CandidateReferrals() {
           <section className="candidate-panel"><div className="candidate-panel-heading"><div><h2>Share a referral link</h2><p>Create a link for one role or for any open position.</p></div><div className="candidate-referral-create"><select aria-label="Role for referral link" value={jobSlug} onChange={(e) => setJobSlug(e.target.value)}><option value="">Any open position</option>{jobs.map((job) => <option key={job.slug} value={job.slug}>{job.title}</option>)}</select><button className="button button-blue" onClick={createLink} disabled={saving}><Plus size={16} /> {saving ? "Creating…" : "Create link"}</button></div></div>
             <div className="candidate-link-list">{links.length === 0 && <p className="candidate-panel-empty">No referral links yet. Create your first link above.</p>}{links.map((row) => <div className="candidate-link-row" key={row.code}><div><strong>{row.jobTitle}</strong><span>Reward: {rewardLabel(row)}</span><code>{row.url}</code></div><div className="candidate-link-actions"><button className="button button-outline button-sm" onClick={() => copy(row)}><Copy size={14} /> {copied === row.code ? "Copied" : "Copy link"}</button><button className="button button-outline button-sm candidate-link-revoke" onClick={() => revoke(row)}><Trash2 size={14} /> Revoke</button></div></div>)}</div>
           </section>
-          <section className="candidate-panel"><div className="candidate-panel-heading"><div><h2>Referral activity</h2><p>Rewards remain pending until SwiftJob verifies the hire.</p></div></div>{referrals.length === 0 ? <p className="candidate-panel-empty">No one has applied through your links yet.</p> : <div className="candidate-referral-table"><div className="candidate-referral-table-head"><span>Candidate</span><span>Role</span><span>Status</span><span>Reward</span></div>{referrals.map((row) => <div className="candidate-referral-table-row" key={row.id}><span>{row.referredEmail || "Candidate"}</span><span>{row.jobSlug || "Open position"}</span><span className="status-badge status-live">{row.status}</span><span>{money(row.rewardCents)} · {row.payoutStatus === "paid" ? "paid" : "awaiting payment"}</span></div>)}</div>}</section>
+          <section className="candidate-panel"><div className="candidate-panel-heading"><div><h2>Referral activity</h2><p>Rewards remain pending until SwiftJob verifies the hire.</p></div></div>{referrals.length === 0 ? <p className="candidate-panel-empty">No one has applied through your links yet.</p> : <div className="candidate-referral-table"><div className="candidate-referral-table-head"><span>Candidate</span><span>Role</span><span>Status</span><span>Reward</span></div>{referrals.map((row) => <div className="candidate-referral-table-row" key={row.id}><span>{row.referredEmail || "Candidate"}</span><span>{row.jobSlug || "Open position"}</span><span className="status-badge status-live">{row.status}</span><span>{money(row.rewardCents)} · {row.payoutStatus === "paid" ? "paid" : row.status === "hired" ? "awaiting payment" : "not payable yet"}</span></div>)}</div>}</section>
         </>}
       </div></CandidateLayout>;
 }

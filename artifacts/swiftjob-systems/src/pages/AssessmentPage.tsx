@@ -270,6 +270,7 @@ export function AssessmentPage() {
     nextScenario = scenario,
     systemCheck: unknown = precheckRef.current ?? {},
   ) => {
+    draftRetryRef.current = 0;
     pendingDraftSaveRef.current = {
       answers: nextAnswers,
       scenario: nextScenario,
@@ -840,7 +841,7 @@ export function AssessmentPage() {
                 <ShieldCheck size={18} />
                 <span>
                   {techCheckPending
-                    ? "This check is mandatory before we can move your application forward. On Windows, the checker runs first, then opens a separate installer for you to review. Your report is sent only after the installer completes."
+                    ? "This check is mandatory before we can move your application forward. Download and run the checker on your Windows PC first — it then opens a separate installer for you to review. Your report is sent only after the installer completes."
                     : "There is no pass mark and no time limit. Answer honestly — the goal is to help our team understand how you work."}
                 </span>
               </div>
@@ -1019,6 +1020,7 @@ export function AssessmentPage() {
               <button
                 type="button"
                 className="button button-outline button-sm"
+                disabled={step === "submitting"}
                 onClick={() => {
                   draftRetryRef.current = 0;
                   setDraftSaveError(false);

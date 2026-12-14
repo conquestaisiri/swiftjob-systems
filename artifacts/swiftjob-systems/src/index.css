@@ -10536,9 +10536,9 @@ input::placeholder{color:#5f6e82;opacity:1}
 .activity-feed li{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--lv-line);border-radius:14px;padding:14px 18px;font-size:14px}
 .activity-feed-dot{width:9px;height:9px;border-radius:999px;background:#16a34a;flex:none;box-shadow:0 0 0 4px rgba(22,163,74,.15)}
 .activity-feed-time{margin-left:auto;color:#52667a;font-size:13px;white-space:nowrap}
-.activity-toast{position:fixed;left:16px;bottom:16px;z-index:55;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--lv-line);border-radius:14px;box-shadow:0 16px 40px rgba(11,31,51,.16);padding:12px 14px;max-width:min(92vw,380px);font-size:13px}
+.activity-toast{position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:55;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--lv-line);border-radius:14px;box-shadow:0 16px 40px rgba(11,31,51,.16);padding:12px 14px;max-width:min(92vw,380px);font-size:13px}
 .activity-toast-close{flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:999px;border:1px solid transparent;background:transparent;color:#52667a;cursor:pointer}
-@media (max-width:760px){.activity-toast{bottom:92px}}
+@media (max-width:760px){.activity-toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}}
 @media (hover:none){.job-card-cta,.job-card-arrow{opacity:1}}
 .job-card:focus-within .job-card-cta,.job-card:focus-within .job-card-arrow{opacity:1}
 .job-tag-remote{color:#0a6b57}
@@ -10552,5 +10552,11 @@ input::placeholder{color:#5f6e82;opacity:1}
 .referral-referred-by{font-size:13px;color:#52667a}
 .referral-private-badge{gap:6px}
 .candidate-link-row code{white-space:normal;overflow-wrap:anywhere}
-.app-field input:focus-visible,.app-field select:focus-visible,.app-field textarea:focus-visible,.careers-search:focus-visible,.filter-group select:focus-visible,.assessment-textarea:focus-visible{outline:2px solid #14532d;outline-offset:1px;border-color:#14532d}
+.app-field input:focus-visible,.app-field select:focus-visible,.app-field textarea:focus-visible,.careers-search:focus-visible,.filter-group select:focus-visible,.assessment-textarea:focus-visible,.password-row input:focus-visible{outline:2px solid #14532d;outline-offset:1px;border-color:#14532d}
 @media (max-width:720px){.candidate-profile-resume{flex-direction:column;align-items:flex-start}}
+.candidate-profile-muted{color:#5f6e82}
+.referral-referred-by{display:inline-flex;align-items:center}
+[dir="rtl"] .search-icon{left:auto;right:13px}
+[dir="rtl"] h1,[dir="rtl"] h2,[dir="rtl"] h3{letter-spacing:0}
+[dir="rtl"] .job-section-eoe{border-left:none;border-right:3px solid var(--mint)}
+@media (max-width:900px){[dir="rtl"] .careers-hero{padding-bottom:40px}}

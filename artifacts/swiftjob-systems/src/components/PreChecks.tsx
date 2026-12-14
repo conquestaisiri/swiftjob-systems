@@ -688,7 +688,7 @@ export function PreChecks({
             {platform === "windows" &&
               tokenExpiry &&
               !toolVerified && (
-              <p style={{ fontSize: 11.5, color: "#8a948c", marginTop: 8 }}>
+              <p style={{ fontSize: 11.5, color: "#5f6e63", marginTop: 8 }}>
                 {toolRunState === "running"
                   ? (() => {
                       const seconds = Math.max(0, Math.ceil((tokenExpiry.getTime() - statusClock) / 1000));

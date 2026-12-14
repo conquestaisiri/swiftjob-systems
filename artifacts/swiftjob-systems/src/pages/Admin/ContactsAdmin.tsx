@@ -29,6 +29,13 @@ interface ContactRow {
   phone: string | null;
   address: string | null;
   postalCode: string | null;
+  city?: string | null;
+  country?: string | null;
+  source?: string | null;
+  notes?: string | null;
+  referredBy?: string | null;
+  jobTitle?: string | null;
+  meetingUrl?: string | null;
   createdAt: string;
   footprint?: FootprintSummary | null;
 }
@@ -425,6 +432,8 @@ export function ContactsAdmin({ token }: { token: string }) {
                   <th>Email / Phone</th>
                   <th>Address</th>
                   <th>Postal Code</th>
+                  <th>Location</th>
+                  <th>Source</th>
                   <th>Footprint</th>
                   <th>Actions</th>
                 </tr>
@@ -476,6 +485,12 @@ export function ContactsAdmin({ token }: { token: string }) {
                       </div>
                     </td>
                     <td>{contact.postalCode || "—"}</td>
+                    <td>
+                      {[contact.city, contact.country]
+                        .filter(Boolean)
+                        .join(", ") || "—"}
+                    </td>
+                    <td>{contact.source || "—"}</td>
                     <td>
                       {contact.footprint ? (
                         <div className="footprint-cell">

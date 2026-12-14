@@ -16,7 +16,7 @@ export function AdminLogin() {
     const previousTitle = document.title;
     document.title = "Admin sign in — SwiftJob";
     if (getAdminToken()) {
-      navigate("/admin");
+      navigate("/admin", { replace: true });
     }
     return () => {
       document.title = previousTitle;
@@ -94,7 +94,10 @@ export function AdminLogin() {
 
   return (
     <div className="admin-login-page">
-      <div className="w-full max-w-md">
+      <a className="sj-skip-link" href="#admin-main">
+        Skip to main content
+      </a>
+      <main id="admin-main" tabIndex={-1} className="w-full max-w-md">
         <div className="admin-login-card">
           <div className="text-center mb-8">
             <div className="admin-login-brand">
@@ -110,6 +113,7 @@ export function AdminLogin() {
 
           {error && (
             <div
+              id="admin-login-error"
               className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm flex items-center gap-2"
               role="alert"
             >
@@ -151,6 +155,8 @@ export function AdminLogin() {
                 onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
                 placeholder="Email or username"
                 autoComplete="username"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "admin-login-error" : undefined}
                 className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 required
               />
@@ -173,6 +179,8 @@ export function AdminLogin() {
                 }
                 placeholder="Your password"
                 autoComplete="current-password"
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "admin-login-error" : undefined}
                 className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 required
               />
@@ -210,7 +218,7 @@ export function AdminLogin() {
             </Link>
           </p>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

@@ -162,11 +162,16 @@ export function Settings() {
       });
       if (!res.ok) throw new Error("Failed to save limit");
       // The PUT returns { settings } — refetch the send status so the gauge
-      // reflects the new limit immediately instead of blanking out.
-      const statusRes = await adminFetch("/api/admin/referrals/status");
-      if (statusRes.ok) {
-        const statusData = await statusRes.json();
-        setSendStatus(statusData.status ?? null);
+      // reflects the new limit immediately instead of blanking out. A failed
+      // refetch must not turn a successful save into an error.
+      try {
+        const statusRes = await adminFetch("/api/admin/referrals/status");
+        if (statusRes.ok) {
+          const statusData = await statusRes.json();
+          setSendStatus(statusData.status ?? null);
+        }
+      } catch {
+        // Keep the success notice; the gauge refreshes on next load.
       }
       flashSavedNotice("Daily send limit saved.");
     } catch (err) {

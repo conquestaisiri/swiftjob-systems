@@ -75,6 +75,11 @@ export interface TurnstileState {
 export function useTurnstile(): TurnstileState {
   const [token, setToken] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [compactViewport, setCompactViewport] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(max-width: 480px)").matches,
+  );
   const [scriptReady, setScriptReady] = useState(false);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const widgetId = useRef<string | null>(null);
@@ -106,11 +111,19 @@ export function useTurnstile(): TurnstileState {
   }, []);
 
   useEffect(() => {
+    if (!TURNSTILE_SITE_KEY) return undefined;
+    const onResize = () => {
+      setCompactViewport(window.matchMedia("(max-width: 480px)").matches);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
     if (!scriptReady || !container || !window.turnstile) return;
     const compact =
-      container.clientWidth > 0
-        ? container.clientWidth < 320
-        : window.matchMedia("(max-width: 480px)").matches;
+      compactViewport ||
+      (container.clientWidth > 0 && container.clientWidth < 320);
     const id = window.turnstile.render(container, {
       sitekey: TURNSTILE_SITE_KEY,
       theme: "light",
@@ -121,6 +134,7 @@ export function useTurnstile(): TurnstileState {
     });
     widgetId.current = id;
     return () => {
+      setToken(null);
       try {
         window.turnstile?.remove(id);
       } catch {
@@ -130,7 +144,7 @@ export function useTurnstile(): TurnstileState {
         widgetId.current = null;
       }
     };
-  }, [scriptReady, container]);
+  }, [scriptReady, container, compactViewport]);
 
   const reset = () => {
     setToken(null);

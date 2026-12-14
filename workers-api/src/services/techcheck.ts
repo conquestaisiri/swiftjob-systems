@@ -289,6 +289,28 @@ export const techCheckService = {
     };
   },
 
+  /** True when the token's application no longer exists or reached a
+   *  terminal status — downloads must stop even mid-flow. */
+  async isTokenApplicationBlocked(token: string): Promise<boolean> {
+    if (!/^[a-f0-9]{48}$/i.test(token)) return true;
+    const { DATABASE_URL } = getEnv();
+    const sql = neon(DATABASE_URL);
+    const tokenRows = await sql(
+      `SELECT application_id FROM tech_check_tokens WHERE token_hash = $1 LIMIT 1`,
+      [await hashToken(token)],
+    );
+    if (!tokenRows || tokenRows.length === 0) return true;
+    const statusRows = await sql(
+      `SELECT status FROM applications WHERE id = $1 LIMIT 1`,
+      [String(tokenRows[0].application_id)],
+    );
+    return (
+      !statusRows ||
+      statusRows.length === 0 ||
+      TECH_CHECK_BLOCKED_APPLICATION_STATUSES.has(String(statusRows[0].status))
+    );
+  },
+
   /** Consume the token and store the tool's report. Single-use: a second
    *  report (or reuse of the tool) finds no unconsumed row and fails. */
   async consumeWithReport(
@@ -339,6 +361,6 @@ export const techCheckService = {
 // Tool generators
 // ============================================
 
-export type TechPlatform = "windows" | "macos";
+// (TechPlatform removed — Windows-only checker.)
 
 // macOS checker removed: the technical check is Windows-PC only (server gates in index.ts).

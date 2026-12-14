@@ -1506,6 +1506,7 @@ export function JobPage() {
                   aria-label="Upload CV (PDF, DOC or DOCX, max 10 MB)"
                   onClick={() => fileInputRef.current?.click()}
                   onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       fileInputRef.current?.click();
@@ -1526,6 +1527,7 @@ export function JobPage() {
                         type="button"
                         className="upload-remove"
                         aria-label="Stop using saved CV"
+                        style={{ minWidth: 36, minHeight: 36, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
                         onClick={(e) => {
                           e.stopPropagation();
                           setUseSavedResume(false);

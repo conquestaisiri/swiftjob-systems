@@ -3,6 +3,16 @@ import { storageService } from "./storage";
 import { emailService } from "./email";
 import type { ApplicationStatus, CreateApplicationInput } from "../schema";
 
+/** A concurrent writer changed the status first (compare-and-swap lost). */
+export class ApplicationStatusConflictError extends Error {
+  constructor() {
+    super(
+      "This application was just updated by someone else. Refresh and try again.",
+    );
+    this.name = "ApplicationStatusConflictError";
+  }
+}
+
 type StoredApplication = Awaited<
   ReturnType<typeof applicationRepository.create>
 >;
@@ -161,8 +171,15 @@ export const applicationService = {
         roomLink,
         nextStepDelay,
       },
+      application.status,
     );
-    if (!updated) return null;
+    if (!updated) {
+      // Lost the compare-and-swap race: another writer changed the status
+      // after our snapshot. Never email from a stale decision.
+      const current = await applicationRepository.findById(id);
+      if (current) throw new ApplicationStatusConflictError();
+      return null;
+    }
 
     let notificationSent = false;
     if (shouldNotify) {

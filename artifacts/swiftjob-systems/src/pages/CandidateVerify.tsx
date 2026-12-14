@@ -22,7 +22,10 @@ export function CandidateVerify() {
     // Already redeemed (including after the URL token is stripped below,
     // which re-runs this effect with token === null): never error over a
     // completed verification.
-    if (attemptedTokenRef.current) {
+    if (
+      attemptedTokenRef.current &&
+      (attemptedTokenRef.current === token || token === null)
+    ) {
       return;
     }
     if (!token) {

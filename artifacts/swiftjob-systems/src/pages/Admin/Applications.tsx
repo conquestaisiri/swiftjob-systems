@@ -264,6 +264,7 @@ export function Applications({ token }: ApplicationsProps) {
       notifyCandidate?: boolean;
     },
   ) => {
+    if (updatingStatus) return false;
     setUpdatingStatus(appId);
     setStatusNotice(null);
     try {
@@ -331,16 +332,28 @@ export function Applications({ token }: ApplicationsProps) {
           message: `Status saved as ${newStatus}, but the candidate email could not be sent. Check the email service before retrying.`,
         });
       }
-      setApplications((prev) =>
-        prev.map((a) =>
+      setApplications((prev) => {
+        const merged = prev.map((a) =>
           a.id === appId
             ? {
                 ...a,
                 ...(data.application || {}),
               }
             : a,
-        ),
-      );
+        );
+        // A row moved out of the active status filter leaves the list
+        // instead of lingering with a stale status.
+        return statusFilter && data.application?.status !== statusFilter
+          ? merged.filter((a) => a.id !== appId)
+          : merged;
+      });
+      if (
+        statusFilter &&
+        data.application?.status &&
+        data.application.status !== statusFilter
+      ) {
+        setTotal((t) => Math.max(0, t - 1));
+      }
       setSelectedApp((prev) =>
         prev && prev.id === appId
           ? {

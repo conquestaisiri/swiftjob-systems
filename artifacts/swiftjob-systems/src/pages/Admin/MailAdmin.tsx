@@ -300,7 +300,7 @@ export function MailAdmin({ token }: { token: string }) {
 
   // Summary of the checks handleSend already enforces, shown earlier so
   // problems are visible before the admin presses Send; Send is disabled
-  // while any check fails so the button never contradicts the checklist.
+  // while any required check fails so the button never contradicts it.
   const checklist: Array<{ ok: boolean; label: string }> = [
     {
       ok:
@@ -697,7 +697,7 @@ export function MailAdmin({ token }: { token: string }) {
         {result && (
           <div className="admin-panel mail-result">
             <h3 className="admin-panel-title">
-              {result.failed.length === 0 ? (
+              {result.failed.length === 0 && !(result.skipped ?? 0) ? (
                 <>
                   <CheckCircle2 size={16} /> Delivery result
                 </>

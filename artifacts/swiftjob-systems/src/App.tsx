@@ -199,7 +199,7 @@ function App() {
   // Keep <html lang/dir> in sync on every route (some pages bypass
   // SiteLayout entirely: landing, candidate portal, admin).
   useEffect(() => {
-    const rtl = ["ar", "he", "fa", "ur", "ps", "sd", "ku", "dv", "yi"];
+    const rtl = ["ar", "he", "fa", "ur", "ps", "ug", "ku", "dv", "yi"];
     const syncDocumentLanguage = () => {
       const base =
         getStoredLanguage().split(/[-_]/)[0]?.toLowerCase() ?? "en";

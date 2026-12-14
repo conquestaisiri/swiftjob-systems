@@ -156,6 +156,22 @@
     {
       "name": "Candidate can request a new one-time link after an unstarted link expires",
       "status": "PASS"
+    },
+    {
+      "name": "Token issuance rejects a mobile user-agent",
+      "status": "PASS"
+    },
+    {
+      "name": "Download rejects a mobile user-agent",
+      "status": "PASS"
+    },
+    {
+      "name": "Checker user-agent passes the Windows gate (410 for unknown token, not 403)",
+      "status": "PASS"
+    },
+    {
+      "name": "A non-Windows report is rejected before consuming the token",
+      "status": "PASS"
     }
   ]
 }
