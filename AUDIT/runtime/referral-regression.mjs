@@ -85,7 +85,7 @@ function form(email, overrides = {}) {
     englishProficiency: 'Professional working proficiency (B2)',
     noticePeriod: '2 weeks',
     expectedSalary: '$2,000/month',
-    earliestStartDate: '2026-10-01',
+    earliestStartDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
     skills: 'Operations',
     relevantExperience: 'Synthetic referral application experience',
     coverLetter: 'Synthetic referral cover letter',

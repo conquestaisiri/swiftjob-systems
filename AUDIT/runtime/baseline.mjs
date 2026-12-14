@@ -11,7 +11,7 @@ try {
   const fields = { position: 'Nonexistent audit vacancy', fullName: 'Synthetic Candidate', email: 'candidate@example.test',
     phone: '+2340000000000', country: 'Nigeria', city: 'Lagos', timezone: 'Africa/Lagos', yearsExperience: '3',
     education: 'Bachelors', englishProficiency: 'Fluent', noticePeriod: '2 weeks', expectedSalary: '1000',
-    earliestStartDate: '2026-10-01', skills: 'Synthetic testing', relevantExperience: 'Synthetic testing experience', coverLetter: 'Synthetic application' };
+    earliestStartDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10), skills: 'Synthetic testing', relevantExperience: 'Synthetic testing experience', coverLetter: 'Synthetic application' };
   for (const [key, value] of Object.entries(fields)) form.set(key, value);
   const application = await h.request('/api/applications', { method: 'POST', body: form });
   evidence.checks.push({ name: 'Unknown job and missing required CV', expected: 400, actual: application.status });
