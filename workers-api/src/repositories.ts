@@ -1052,9 +1052,9 @@ export const referralRepository = {
     if (row) return row;
     await db
       .insert(referralSettings)
-      .values({ id: 1, dailySendLimit: 5 })
+      .values({ id: 1, dailySendLimit: 100 })
       .onConflictDoNothing();
-    return { id: 1, dailySendLimit: 5, updatedAt: new Date() };
+    return { id: 1, dailySendLimit: 100, updatedAt: new Date() };
   },
 
   async setDailySendLimit(limit: number): Promise<void> {

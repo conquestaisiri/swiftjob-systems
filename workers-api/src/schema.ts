@@ -291,7 +291,7 @@ export const referralContent = pgTable("referral_content", {
 
 export const referralSettings = pgTable("referral_settings", {
   id: integer("id").primaryKey(),
-  dailySendLimit: integer("daily_send_limit").notNull().default(5),
+  dailySendLimit: integer("daily_send_limit").notNull().default(100),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

@@ -522,7 +522,10 @@ export const referralService = {
   },
 
   async setDailySendLimit(limit: number) {
-    const clamped = Math.max(1, Math.min(100, limit));
+    // Resend Free allows 100 emails/day; paid Resend plans have no daily
+    // limit, so the app ceiling is only a sanity bound — admins on paid
+    // plans can raise the setting in Settings to match their plan.
+    const clamped = Math.max(1, Math.min(100000, limit));
     await referralRepository.setDailySendLimit(clamped);
     return referralRepository.getSettings();
   },

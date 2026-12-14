@@ -139,8 +139,8 @@ export function Settings() {
     if (!loaded) return;
     setError("");
     const parsed = Number(limitInput);
-    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 100) {
-      setError("Daily limit must be between 1 and 100.");
+    if (!Number.isFinite(parsed) || parsed < 1 || parsed > 100000) {
+      setError("Daily limit must be between 1 and 100000.");
       return;
     }
     setSavingLimit(true);
@@ -250,7 +250,9 @@ export function Settings() {
         <h3>Referred-candidate emails</h3>
         <p className="settings-hint">
           Referral invites are sent in batches from the Referrals panel. This
-          limit protects your sending volume for the day.
+          limit protects your sending volume for the day. Resend Free allows
+          100/day; paid Resend plans have no daily limit — set this to match
+          your Resend plan.
         </p>
         {sendStatus && (
           <div className="settings-gauge">
@@ -272,7 +274,7 @@ export function Settings() {
             id="daily-limit"
             type="number"
             min={1}
-            max={100}
+            max={100000}
             value={limitInput}
             onChange={(e) => setLimitInput(e.target.value)}
             className="filter-input settings-number"
