@@ -411,7 +411,9 @@ export function PreChecks({
     const box = passageRef.current;
     const cur = currentCharRef.current;
     if (box && cur) {
-      box.scrollTop = Math.max(0, cur.offsetTop - box.clientHeight / 2);
+      const boxRect = box.getBoundingClientRect();
+      const curRect = cur.getBoundingClientRect();
+      box.scrollTop += curRect.top - boxRect.top - box.clientHeight / 2;
     }
   }, [typed]);
 
@@ -866,6 +868,7 @@ export function PreChecks({
                 <button
                   type="button"
                   className="button button-blue"
+                  disabled={!typedStartedAt || typed.trim().length === 0}
                   onClick={finishTyping}
                 >
                   I’m finished — submit typing test

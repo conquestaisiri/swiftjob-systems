@@ -311,16 +311,20 @@ export function CandidateApplications() {
     >
       <div className="container">
             <div className="candidate-header-bar">
-              <h1 className="candidate-title">My Applications</h1>
-              <p className="candidate-subtitle">
+              <div>
+                <h1 className="candidate-title">My Applications</h1>
+                <p className="candidate-subtitle">
                 Welcome
                 {applications[0]?.fullName
                   ? `, ${applications[0].fullName.split(/\s+/)[0]}`
                   : ""}
                 {!loading && !error
-                  ? `. You have ${countLabel}. Tap an application to see its full details and your next steps.`
+                  ? applications.length === 0
+                    ? `. You have ${countLabel}. Browse open roles to get started.`
+                    : `. You have ${countLabel}. Tap an application to see its full details and your next steps.`
                   : "."}
-              </p>
+                </p>
+              </div>
             </div>
 
             <CandidatePasswordForm token={token} onSessionChanged={setToken} />
@@ -519,7 +523,7 @@ function NextStepPanel({
           <h3>Complete your technical check</h3>
           <p className="next-step-copy">
             {
-              "Confirm the computer, connection, and browser you plan to use for this application. This technical check is separate from a role assessment: if the recruitment team advances you to Shortlisted, any role assessment will appear here as a separate next step."
+              "On your Windows PC, confirm the computer, connection, and browser you plan to use for this application. This technical check is separate from a role assessment: if the recruitment team advances you to Shortlisted, any role assessment will appear here as a separate next step."
             }
           </p>
           <Link href={assessmentUrl} className="button button-blue w-full sm:w-auto">

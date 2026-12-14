@@ -113,8 +113,19 @@ export function CandidateOverviewPage() {
     window.location.href = "/login";
   };
 
+  const emailFallback = (
+    applications[0]?.email ??
+    candidateEmailFromToken(token) ??
+    ""
+  )
+    .split("@")[0]
+    .replace(/[._-]+/g, " ")
+    .trim();
   const displayName =
-    profile?.fullName?.trim() || applications[0]?.email.split("@")[0] || "there";
+    profile?.fullName?.trim() ||
+    (emailFallback
+      ? emailFallback.charAt(0).toUpperCase() + emailFallback.slice(1)
+      : "there");
   const firstName = displayName.split(/\s+/)[0] || "there";
   const email =
     applications[0]?.email ?? candidateEmailFromToken(token) ?? undefined;

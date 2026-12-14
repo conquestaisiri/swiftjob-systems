@@ -558,7 +558,7 @@ export function ReferralPage() {
                 {hasReferrer && (
                   <>
                     <ShieldCheck size={13} />
-                    <span>Referred by {referredBy}</span>
+                    <span className="referral-referred-by">Referred by {referredBy}</span>
                   </>
                 )}
                 <div className="sidebar-meta">

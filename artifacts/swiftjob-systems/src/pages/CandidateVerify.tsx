@@ -19,13 +19,15 @@ export function CandidateVerify() {
   const redirectTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    // Already redeemed (including after the URL token is stripped below,
+    // which re-runs this effect with token === null): never error over a
+    // completed verification.
+    if (attemptedTokenRef.current) {
+      return;
+    }
     if (!token) {
       setState("error");
       setMessage("Invalid or missing sign-in link. Please request a new one.");
-      return;
-    }
-
-    if (attemptedTokenRef.current === token) {
       return;
     }
     attemptedTokenRef.current = token;

@@ -341,33 +341,4 @@ export const techCheckService = {
 
 export type TechPlatform = "windows" | "macos";
 
-/** macOS tool equivalent. */
-export function buildMacTool(apiBase: string, token: string): string {
-  return `#!/bin/bash
-echo "============================================"
-echo "  SwiftJob System Checker"
-echo "  One-time check - this tool works only once."
-echo "============================================"
-echo
-echo "Collecting your system information..."
-
-OS="$(sw_vers -productName) $(sw_vers -productVersion)"
-CPU="$(sysctl -n machdep.cpu.brand_string)"
-RAM_GB=$(( $(sysctl -n hw.memsize) / 1024 / 1024 / 1024 ))
-SCREEN=$(system_profiler SPDisplaysDataType 2>/dev/null | grep -m1 Resolution | awk '{print $2" x "$4}')
-BODY=$(printf '{"os":"%s","cpu":"%s","ramGB":%d,"screen":"%s"}' \\
-  "$OS" "$CPU" "$RAM_GB" "$SCREEN")
-
-if ! curl --fail --silent --show-error -X POST "${apiBase}/api/tech-check/start/${token}" >/dev/null; then
-  echo "Could not start this one-time check. Check your connection and try again."
-  exit 1
-fi
-
-curl --fail --silent --show-error -X POST "${apiBase}/api/tech-check/report/${token}" \\
-  -H 'Content-Type: application/json' -d "$BODY" >/dev/null
-
-echo
-echo "DONE - Check complete! You can close this window and return to the website."
-read -n 1 -s -r -p "Press any key to close..."
-`;
-}
+// macOS checker removed: the technical check is Windows-PC only (server gates in index.ts).

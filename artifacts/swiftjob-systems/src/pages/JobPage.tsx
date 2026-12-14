@@ -232,6 +232,8 @@ export function JobPage() {
     filename: string;
   } | null>(null);
   const [useSavedResume, setUseSavedResume] = useState(false);
+  const [otherCountry, setOtherCountry] = useState("");
+  const [otherTimezone, setOtherTimezone] = useState("");
   const [candidateAccountEmail, setCandidateAccountEmail] = useState("");
   const [profilePrefilled, setProfilePrefilled] = useState(false);
   const [errors, setErrors] = useState<Partial<FormData & { resume: string }>>(
@@ -581,6 +583,12 @@ export function JobPage() {
         newErrors.earliestStartDate = "Start date cannot be in the past.";
       }
     }
+    if (form.country === "Other" && !otherCountry.trim()) {
+      newErrors.country = "Please enter your country.";
+    }
+    if (form.timezone === "Other" && !otherTimezone.trim()) {
+      newErrors.timezone = "Please enter your time zone.";
+    }
     if (!resumeFile && !useSavedResume) {
       newErrors.resume = "Upload a CV or select the CV saved in your candidate account.";
     }
@@ -601,6 +609,9 @@ export function JobPage() {
       window.requestAnimationFrame(() => {
         const firstError = document.querySelector(".field-error");
         firstError?.scrollIntoView({ behavior: "smooth", block: "center" });
+        document
+          .querySelector<HTMLElement>(".has-error")
+          ?.focus({ preventScroll: true });
       });
       return;
     }
@@ -612,9 +623,18 @@ export function JobPage() {
     const data = new FormData();
     data.append("position", job.title);
     data.append("jobSlug", job.slug);
-    (Object.entries(form) as [string, string][]).forEach(([k, v]) =>
-      data.append(k, v),
-    );
+    (Object.entries(form) as [string, string][]).forEach(([k, v]) => {
+      // coverLetter/relevantExperience are not rendered anywhere (role
+      // questions replaced them); never submit invisible empty fields.
+      if (k === "coverLetter" || k === "relevantExperience") return;
+      data.append(k, v);
+    });
+    if (form.country === "Other" && otherCountry.trim()) {
+      data.set("country", otherCountry.trim());
+    }
+    if (form.timezone === "Other" && otherTimezone.trim()) {
+      data.set("timezone", otherTimezone.trim());
+    }
     data.append(
       "roleAnswers",
       JSON.stringify(
@@ -1128,6 +1148,16 @@ export function JobPage() {
                       <AlertCircle size={12} /> {errors.country}
                     </span>
                   )}
+                  {form.country === "Other" && (
+                    <input
+                      type="text"
+                      value={otherCountry}
+                      onChange={(e) => setOtherCountry(e.target.value)}
+                      placeholder="Your country"
+                      aria-label="Your country"
+                      style={{ marginTop: 8 }}
+                    />
+                  )}
                 </div>
                 <div className="app-field">
                   <label htmlFor="application-city">
@@ -1169,6 +1199,16 @@ export function JobPage() {
                     <span className="field-error">
                       <AlertCircle size={12} /> {errors.timezone}
                     </span>
+                  )}
+                  {form.timezone === "Other" && (
+                    <input
+                      type="text"
+                      value={otherTimezone}
+                      onChange={(e) => setOtherTimezone(e.target.value)}
+                      placeholder="Your time zone"
+                      aria-label="Your time zone"
+                      style={{ marginTop: 8 }}
+                    />
                   )}
                 </div>
                 <div className="app-field">

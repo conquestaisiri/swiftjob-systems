@@ -724,7 +724,12 @@ const applicationSchema = z.object({
   englishProficiency: z.string().trim().min(1).max(100),
   noticePeriod: z.string().trim().min(1).max(100),
   expectedSalary: z.string().trim().min(1).max(160),
-  earliestStartDate: z.string().date(),
+  earliestStartDate: z
+    .string()
+    .date()
+    .refine((v) => v >= new Date().toISOString().slice(0, 10), {
+      message: "Start date cannot be in the past",
+    }),
   skills: z.string().trim().min(1).max(2000),
   relevantExperience: z.string().trim().max(5000).optional().default(""),
   coverLetter: z.string().trim().max(5000).optional().default(""),
@@ -4827,6 +4832,12 @@ app.put("/api/admin/referrals/limit", adminAuth, async (c) => {
     const rawLimit = Number(body?.limit);
     if (!Number.isFinite(rawLimit)) {
       return c.json({ error: "A valid daily limit is required" }, 400);
+    }
+    if (rawLimit < 1 || rawLimit > 100000) {
+      return c.json(
+        { error: "Daily limit must be between 1 and 100000" },
+        400,
+      );
     }
     const limit = Math.round(rawLimit);
     const settings = await referralService.setDailySendLimit(limit);

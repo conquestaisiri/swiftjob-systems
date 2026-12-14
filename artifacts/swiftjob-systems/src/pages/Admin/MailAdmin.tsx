@@ -44,6 +44,7 @@ interface SendResult {
 interface SendResponse {
   sent: number;
   created: number;
+  skipped?: number;
   failed: Array<{ email: string; error: string }>;
   results: SendResult[];
 }
@@ -297,9 +298,9 @@ export function MailAdmin({ token }: { token: string }) {
     result.failed.length > 0 &&
     result.failed.every((item) => item.error === "Already sent");
 
-  // Display-only summary of the checks handleSend already enforces, shown
-  // earlier so problems are visible before the admin presses Send. This
-  // does not change any validation or the send button's disabled state.
+  // Summary of the checks handleSend already enforces, shown earlier so
+  // problems are visible before the admin presses Send; Send is disabled
+  // while any check fails so the button never contradicts the checklist.
   const checklist: Array<{ ok: boolean; label: string }> = [
     {
       ok:
@@ -675,7 +676,8 @@ export function MailAdmin({ token }: { token: string }) {
                   sending ||
                   recipients.length === 0 ||
                   recipientParse.invalidLines.length > 0 ||
-                  recipients.length > 100
+                  recipients.length > 100 ||
+                  checklist.some((item) => !item.ok)
                 }
                 className="button button-blue"
               >
@@ -715,6 +717,12 @@ export function MailAdmin({ token }: { token: string }) {
               <strong>{result.created}</strong> referral
               {result.created === 1 ? "" : "s"} created ·{" "}
               <strong>{result.failed.length}</strong> failed
+              {(result.skipped ?? 0) > 0 && (
+                <>
+                  {" "}· <strong>{result.skipped}</strong> not sent (daily
+                  send limit)
+                </>
+              )}
             </p>
             {result.results.length > 0 && (
               <ul className="mail-result-list">
@@ -951,7 +959,7 @@ function PickerModal({
                 : "Add from referrals"}
             </h2>
             <span className="modal-position">
-              {items.length} with email · {selected.size} selected
+              {items.length} with email · {filtered.filter((i) => selected.has(i.id)).length} selected
             </span>
           </div>
           <button onClick={onClose} className="modal-close" aria-label="Close">

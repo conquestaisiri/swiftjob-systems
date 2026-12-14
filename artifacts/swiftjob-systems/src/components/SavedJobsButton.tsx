@@ -100,10 +100,10 @@ export function SavedJobsButton({
     <button
       type="button"
       className={cn(
-        "inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+        "inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
         saved
           ? "border-slate-900 bg-slate-900 text-white hover:bg-slate-700"
-          : "border-slate-400 bg-transparent text-current hover:bg-slate-100",
+          : "border-slate-500 bg-transparent text-current hover:bg-slate-100",
         className,
       )}
       aria-pressed={saved}

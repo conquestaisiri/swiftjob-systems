@@ -475,6 +475,19 @@ export const candidateRepository = {
   async createReferralLink(ownerEmail: string, jobSlug?: string | null): Promise<CandidateReferralLink> {
     const db = getDb();
     const normalized = ownerEmail.toLowerCase().trim();
+    // Idempotent per (owner, role): re-creating returns the existing
+    // active link instead of minting duplicates for the same role.
+    const cleanSlug = jobSlug?.trim() || null;
+    const [existing] = await db.select().from(candidateReferralLinks)
+      .where(and(
+        eq(candidateReferralLinks.ownerEmail, normalized),
+        cleanSlug
+          ? eq(candidateReferralLinks.jobSlug, cleanSlug)
+          : isNull(candidateReferralLinks.jobSlug),
+        eq(candidateReferralLinks.active, true),
+      ))
+      .orderBy(asc(candidateReferralLinks.createdAt)).limit(1);
+    if (existing) return existing;
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
         const [link] = await db.insert(candidateReferralLinks).values({

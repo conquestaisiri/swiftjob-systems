@@ -372,6 +372,7 @@ function ContentEditor({
               </label>
               {field.textarea ? (
                 <textarea
+                  disabled={!seedReady}
                   value={draft[field.key] ?? ""}
                   onChange={(e) => handleDraftChange(field.key, e.target.value)}
                   rows={
@@ -384,6 +385,7 @@ function ContentEditor({
                 />
               ) : (
                 <input
+                  disabled={!seedReady}
                   value={draft[field.key] ?? ""}
                   onChange={(e) => handleDraftChange(field.key, e.target.value)}
                 />
@@ -1104,7 +1106,7 @@ export function ReferralsAdmin({ token }: { token: string }) {
       setStatus(data.status);
       const failed = Array.isArray(data.failed) ? data.failed : [];
       alert(
-        `Sent ${data.sent} of ${toSend.length} attempted.${failed.length ? `\n${failed.length} could not be sent (see failures in the list).` : ""}${notAttempted ? `\n${notAttempted} selected were NOT attempted — daily limit already reached. Re-select them tomorrow.` : ""}`,
+        `Sent ${data.sent} of ${toSend.length} attempted.${failed.length ? `\n${failed.length} could not be sent (see failures in the list).` : ""}${notAttempted ? `\n${notAttempted} selected were NOT attempted — daily limit already reached. Re-select them tomorrow.` : ""}${typeof data.skipped === "number" && data.skipped > 0 ? `\n${data.skipped} more were not attempted by the server (daily limit).` : ""}`,
       );
       setSelected(new Set());
       await load();

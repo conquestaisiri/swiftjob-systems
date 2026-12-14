@@ -6,3 +6,5 @@
 UPDATE referral_settings
 SET daily_send_limit = 100, updated_at = now()
 WHERE id = 1 AND daily_send_limit = 5;
+
+ALTER TABLE referral_settings ALTER COLUMN daily_send_limit SET DEFAULT 100;

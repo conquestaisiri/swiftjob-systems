@@ -88,21 +88,20 @@ export function AssessmentPage() {
   const [submitError, setSubmitError] = useState("");
   const [draftSaveError, setDraftSaveError] = useState(false);
   const [draftSaving, setDraftSaving] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
   const [result, setResult] = useState<{
     score: number;
     maxScore: number;
     completedAt: string;
   } | null>(null);
 
+  const prevStepRef = useRef(step);
   useEffect(() => {
-    if (
-      step === "intro" ||
-      step === "done" ||
-      step === "locked" ||
-      step === "error"
-    ) {
-      window.scrollTo(0, 0);
-    }
+    const prev = prevStepRef.current;
+    prevStepRef.current = step;
+    if (step === "submitting") return;
+    if (prev === "submitting" && step === "questions") return;
+    window.scrollTo(0, 0);
   }, [step]);
 
   useEffect(() => {
@@ -111,6 +110,7 @@ export function AssessmentPage() {
         behavior: "smooth",
         block: "center",
       });
+      submitErrorRef.current?.focus({ preventScroll: true });
     }
   }, [submitError]);
 
@@ -220,6 +220,7 @@ export function AssessmentPage() {
       .catch(() => undefined)
       .then(async () => {
         setDraftSaving(true);
+        setDraftSaved(false);
         try {
           const res = await fetch(
             `${API_BASE}/api/assessments/${encodeURIComponent(applicationId)}/draft`,
@@ -239,6 +240,7 @@ export function AssessmentPage() {
           draftRetryRef.current = 0;
           setDraftSaveError(false);
           setDraftSaving(false);
+          setDraftSaved(true);
         } catch {
           // Keep the draft queued with bounded retries instead of dropping
           // it silently; the session copy remains as a second safety net.
@@ -480,17 +482,14 @@ export function AssessmentPage() {
   };
 
   const computerRequired =
-    step === "checks" ||
-    step === "intro" ||
-    step === "questions" ||
-    step === "submitting";
+    step === "checks" || step === "intro" || step === "questions";
   if (computerRequired && deviceStatus !== "desktop") {
     const title = deviceStatus === "checking"
       ? "Checking this device"
       : "Continue on a computer";
     const message = deviceStatus === "checking"
       ? "Confirming this device before we open your required check."
-      : "Complete this required step on the laptop or desktop you plan to use for the role. Browser device checks are best-effort and may not identify every phone using desktop-site mode.";
+      : "Complete this required step on the Windows PC you plan to use for the role. Browser device checks are best-effort and may not identify every phone using desktop-site mode.";
     return (
       <SiteLayout
         title={`${title} — SwiftJob`}
@@ -527,6 +526,13 @@ export function AssessmentPage() {
             )}
             {deviceStatus === "mobile" && (
               <div className="assessment-actions" style={{ justifyContent: "center" }}>
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={recheckDevice}
+                >
+                  Recheck this device
+                </button>
                 <a href="/candidate/applications" className="button button-blue">
                   Return to candidate portal
                 </a>
@@ -598,7 +604,7 @@ export function AssessmentPage() {
           <div className="assessment-card">
             <div className="assessment-icon-wrap"><Lock size={36} strokeWidth={1.6} /></div>
             <div className="assessment-eyebrow">NEXT STAGE</div>
-            <h1 className="assessment-heading">Your application is under review</h1>
+            <h1 className="assessment-heading">Assessment not available yet</h1>
             <p className="assessment-lead">
               Your technical check is saved. The role-specific assessment is
               not available right now. If your application advances, the
@@ -748,7 +754,7 @@ export function AssessmentPage() {
               </h1>
               <p className="assessment-lead" style={{ textAlign: "center" }}>
                 {techCheckPending
-                  ? "Complete this check on the computer you plan to use for the role. You can stop after this step and continue later from your candidate portal."
+                  ? "Complete this check on the Windows PC you plan to use for the role. You can stop after this step and continue later from your candidate portal."
                   : "This role assessment is matched to the work. It takes about 5–10 minutes, and your progress is saved as you go."}
               </p>
               <div
@@ -992,7 +998,7 @@ export function AssessmentPage() {
             </div>
           )}
 
-          {draftSaving && (
+          {draftSaving ? (
             <div
               className="assessment-draft-status"
               role="status"
@@ -1000,9 +1006,13 @@ export function AssessmentPage() {
             >
               Saving your progress…
             </div>
-          )}
+          ) : draftSaved && !draftSaveError ? (
+            <div className="assessment-draft-status" role="status">
+              Progress saved
+            </div>
+          ) : null}
 
-          {draftSaveError && (
+          {draftSaveError && !draftSaving && (
             <div className="assessment-submit-error" role="alert">
               Your progress could not be saved just now — your answers are
               kept on this device.{" "}

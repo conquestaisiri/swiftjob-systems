@@ -274,7 +274,8 @@ export function Settings() {
           Referral invites are sent in batches from the Referrals panel. This
           limit protects your sending volume for the day. Resend Free allows
           100/day; paid Resend plans have no daily limit — set this to match
-          your Resend plan.
+          your Resend plan. Counts referral sends only — custom and
+          transactional mail are not counted.
         </p>
         {sendStatus && (
           <div className="settings-gauge">
@@ -283,7 +284,14 @@ export function Settings() {
               <strong>{sendStatus.remaining}</strong> of{" "}
               <strong>{sendStatus.dailyLimit}</strong>
             </span>
-            <div className="overview-progress-track">
+            <div
+              className="overview-progress-track"
+              role="progressbar"
+              aria-label="Daily referral sends used"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={sentPercent}
+            >
               <div
                 className="overview-progress-bar"
                 style={{ width: `${sentPercent}%` }}
@@ -338,7 +346,7 @@ export function Settings() {
               {field.textarea ? (
                 <textarea
                   id={`next-step-${field.key}`}
-                  disabled={savingContent}
+                  disabled={savingContent || !loaded}
                   value={content[field.key] ?? ""}
                   onChange={(e) =>
                     setContent((prev) => ({
@@ -351,7 +359,7 @@ export function Settings() {
               ) : (
                 <input
                   id={`next-step-${field.key}`}
-                  disabled={savingContent}
+                  disabled={savingContent || !loaded}
                   type={field.key === "nextStepDelay" ? "number" : "text"}
                   min={field.key === "nextStepDelay" ? 5 : undefined}
                   max={field.key === "nextStepDelay" ? 300 : undefined}

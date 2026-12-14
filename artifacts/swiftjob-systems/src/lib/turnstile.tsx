@@ -84,6 +84,9 @@ export function useTurnstile(): TurnstileState {
   // follow the element instead of a one-shot mount effect.
   const ref = useCallback((el: HTMLDivElement | null) => {
     setContainer(el);
+    // Container unmounted (e.g. login mode switch): any solved token
+    // belongs to the destroyed widget — never carry it into a remount.
+    if (!el) setToken(null);
   }, []);
 
   useEffect(() => {
