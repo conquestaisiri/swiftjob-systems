@@ -198,6 +198,23 @@ export function LandingPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileOpen]);
 
+  useEffect(() => {
+    if (!mobileOpen) return undefined;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest(".landing-v2-header")) {
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [mobileOpen]);
+
   const submitSearch = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const q = keyword.trim();
@@ -718,7 +735,7 @@ export function LandingPage() {
           </form>
         </section>
       </main>
-      <SiteFooter />
+      <SiteFooter candidateSignedIn={candidateSignedIn} />
       <div className="sticky-mobile-cta-spacer" aria-hidden="true" style={{ height: "calc(76px + env(safe-area-inset-bottom, 0px))" }} />
       <div
         className="sticky-mobile-cta"
