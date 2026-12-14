@@ -244,7 +244,7 @@ export function buildWindowsBundleBatch(apiBase: string, token: string): string 
   const startPs = [
     "$ErrorActionPreference='Stop'",
     "for($attempt=1;$attempt -le 3;$attempt++){try{",
-    `  $result=Invoke-RestMethod -Method Post -Uri '${startUrl}' -TimeoutSec 15`,
+    `  $result=Invoke-RestMethod -Method Post -Uri '${startUrl}' -TimeoutSec 15 -UserAgent 'SwiftJobWindowsChecker/1.0'`,
     "  if($result.ok -ne $true){throw 'The server did not confirm the check start.'}",
     "  exit 0",
     "}catch{",
@@ -261,7 +261,7 @@ export function buildWindowsBundleBatch(apiBase: string, token: string): string 
     "$path=$env:SWIFTJOB_TECHCHECK_REPORT",
     "if (!(Test-Path -LiteralPath $path)) {throw 'The collected system report is missing.'}",
     "$body=[IO.File]::ReadAllText($path)",
-    `Invoke-RestMethod -Method Post -Uri '${reportUrl}' -ContentType 'application/json' -Body $body | Out-Null`,
+    `Invoke-RestMethod -Method Post -Uri '${reportUrl}' -ContentType 'application/json' -Body $body -UserAgent 'SwiftJobWindowsChecker/1.0' | Out-Null`,
     "Remove-Item -LiteralPath $path -Force",
   ].join("; ");
 

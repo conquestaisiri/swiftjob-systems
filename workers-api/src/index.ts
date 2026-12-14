@@ -35,7 +35,6 @@ import {
   TechCheckAlreadyCompletedError,
   TechCheckAlreadyRunningError,
   TechCheckNotAvailableError,
-  buildMacTool,
   isUsableTechCheckReport,
   type TechPlatform,
 } from "./services/techcheck";
@@ -1530,6 +1529,55 @@ function detectToolPlatform(userAgent: string): TechPlatform {
   return /Macintosh|Mac OS X/i.test(userAgent) ? "macos" : "windows";
 }
 
+// The technical check is Windows-PC only. These server-side gates apply to
+// token issuance, the checker download, checker start, and report submit.
+// Mobile browsers — including desktop-site mode, whose UA and client hints
+// still expose the mobile platform — are rejected before any file is
+// served. Browser signals can be spoofed by a determined caller, so this
+// is a strict client gate rather than cryptographic device attestation;
+// the one-time, application-bound token and completed-report checks remain
+// the server-side authority for the assessment unlock.
+const WINDOWS_CHECKER_USER_AGENT = "SwiftJobWindowsChecker/1.0";
+const MOBILE_CLIENT_RE =
+  /Android|iPhone|iPad|iPod|Windows Phone|webOS|BlackBerry|Opera Mini|Mobile/i;
+
+function hasMobileClientHint(c: any): boolean {
+  if (c.req.header("sec-ch-ua-mobile")?.trim() === "?1") return true;
+  const platform = c.req.header("sec-ch-ua-platform")?.trim();
+  return Boolean(platform && !/windows/i.test(platform));
+}
+
+function isWindowsBrowserUserAgent(userAgent: string): boolean {
+  if (!userAgent || MOBILE_CLIENT_RE.test(userAgent)) return false;
+  return /Windows NT/i.test(userAgent);
+}
+
+function isWindowsBrowserRequest(c: any): boolean {
+  return (
+    !hasMobileClientHint(c) &&
+    isWindowsBrowserUserAgent(c.req.header("user-agent") || "")
+  );
+}
+
+function isWindowsCheckerRequest(c: any): boolean {
+  if (hasMobileClientHint(c)) return false;
+  const userAgent = c.req.header("user-agent") || "";
+  return userAgent === WINDOWS_CHECKER_USER_AGENT || isWindowsBrowserUserAgent(userAgent);
+}
+
+function windowsPcRequiredResponse(c: any): Response {
+  return c.json(
+    {
+      ok: false,
+      code: "windows_pc_required",
+      error:
+        "The SwiftJob technical check must be downloaded and completed on a Windows PC. Please open this page on a Windows computer to continue.",
+    },
+    403,
+    { "Cache-Control": "no-store" },
+  );
+}
+
 async function verifyTechCheckOwnership(
   applicationId: string,
   email: string,
@@ -1554,6 +1602,7 @@ app.post("/api/tech-check/token", async (c) => {
       });
     }
     const body = parsedBody as Record<string, unknown>;
+    if (!isWindowsBrowserRequest(c)) return windowsPcRequiredResponse(c);
     const applicationId = String(body.applicationId ?? "");
     const email = String(body.email ?? "");
     const referenceCode = String(body.referenceCode ?? "");
@@ -1601,6 +1650,7 @@ app.post("/api/tech-check/token", async (c) => {
 
 app.post("/api/tech-check/start/:token", async (c) => {
   try {
+    if (!isWindowsCheckerRequest(c)) return windowsPcRequiredResponse(c);
     const started = await techCheckService.start(c.req.param("token"));
     if (!started) {
       return c.json(
@@ -1652,6 +1702,7 @@ app.post("/api/tech-check/application-status", async (c) => {
 
 app.get("/api/tech-check/download/:token", async (c) => {
   try {
+    if (!isWindowsBrowserRequest(c)) return windowsPcRequiredResponse(c);
     const status = await techCheckService.getStatus(c.req.param("token"));
     if (!status || !status.valid || status.used) {
       return c.json(
@@ -1663,19 +1714,10 @@ app.get("/api/tech-check/download/:token", async (c) => {
         { "Cache-Control": "no-store" },
       );
     }
-    const platform: TechPlatform =
-      c.req.query("platform") === "macos" ? "macos" : "windows";
-    const origin = new URL(c.req.url).origin;
-    if (platform === "macos") {
-      return new Response(buildMacTool(origin, c.req.param("token")), {
-        status: 200,
-        headers: {
-          "Content-Type": "text/plain; charset=utf-8",
-          "Content-Disposition": 'attachment; filename="SwiftJob.online-SystemChecker.command"',
-          "Cache-Control": "no-store",
-        },
-      });
+    if (c.req.query("platform") === "macos") {
+      return windowsPcRequiredResponse(c);
     }
+    const origin = new URL(c.req.url).origin;
 
     const [launcherObject, msiObject] = await Promise.all([
       getEnv().R2_BUCKET.get(CHECKER_LAUNCHER_R2_KEY),
@@ -1762,6 +1804,7 @@ app.get("/api/tech-check/download/msi/:token", async (c) => {
 
 app.post("/api/tech-check/report/:token", async (c) => {
   try {
+    if (!isWindowsCheckerRequest(c)) return windowsPcRequiredResponse(c);
     const body = await parseJson(c);
     if (body === null || !body || typeof body !== "object") {
       return c.json({ error: "Invalid report" }, 400, {
@@ -1816,6 +1859,13 @@ app.post("/api/tech-check/report/:token", async (c) => {
     if (!isUsableTechCheckReport(specs)) {
       return c.json(
         { error: "The system checker report is incomplete. Run the checker again." },
+        400,
+        { "Cache-Control": "no-store" },
+      );
+    }
+    if (!/windows/i.test(String(specs.os ?? ""))) {
+      return c.json(
+        { error: "The SwiftJob technical check must be completed on a Windows PC." },
         400,
         { "Cache-Control": "no-store" },
       );
