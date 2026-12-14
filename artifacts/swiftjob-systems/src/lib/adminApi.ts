@@ -39,7 +39,10 @@ export async function adminFetch(
   }
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    throw new Error(data?.error || `Request failed (${res.status})`);
+    throw Object.assign(
+      new Error(data?.error || `Request failed (${res.status})`),
+      { status: res.status },
+    );
   }
   return res;
 }

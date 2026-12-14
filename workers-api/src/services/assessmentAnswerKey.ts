@@ -65,3 +65,78 @@ export function gradeAssessment(
   }
   return { score, maxScore };
 }
+
+/**
+ * Validate/normalize submitted responses against the track key. Returns
+ * only known question ids with in-range integer choices (foreign keys are
+ * dropped), plus a bounded scenario string — or null when the shape is
+ * invalid (submit additionally requires every question answered).
+ */
+export function normalizeAssessmentResponses(
+  track: string,
+  responses: unknown,
+  options: { requireComplete: boolean },
+): { mcq: Record<string, number>; scenario: string } | null {
+  const key = ASSESSMENT_ANSWER_KEY[track];
+  if (!key) return null;
+  if (!responses || typeof responses !== "object" || Array.isArray(responses)) {
+    return null;
+  }
+  const obj = responses as Record<string, unknown>;
+  const rawMcq =
+    obj.mcq && typeof obj.mcq === "object" && !Array.isArray(obj.mcq)
+      ? (obj.mcq as Record<string, unknown>)
+      : {};
+  const ids = Object.keys(key);
+  const mcq: Record<string, number> = {};
+  for (const id of ids) {
+    const value = rawMcq[id];
+    if (value === undefined) {
+      if (options.requireComplete) return null;
+      continue;
+    }
+    if (
+      typeof value !== "number" ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > 3
+    ) {
+      return null;
+    }
+    mcq[id] = value;
+  }
+  if (options.requireComplete && Object.keys(mcq).length !== ids.length) {
+    return null;
+  }
+  if (obj.scenario !== undefined && typeof obj.scenario !== "string") {
+    return null;
+  }
+  const scenario = typeof obj.scenario === "string" ? obj.scenario : "";
+  if (scenario.length > 4000) return null;
+  return { mcq, scenario };
+}
+
+/** Typing results are client-collected; accept only bounded numerics. */
+export function sanitizeTyping(
+  value: unknown,
+): { wpm: number; accuracyPct: number; seconds: number } | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const t = value as Record<string, unknown>;
+  const wpm = Number(t.wpm);
+  const accuracyPct = Number(t.accuracyPct);
+  const seconds = Number(t.seconds);
+  if (
+    !Number.isFinite(wpm) ||
+    wpm < 0 ||
+    wpm > 300 ||
+    !Number.isFinite(accuracyPct) ||
+    accuracyPct < 0 ||
+    accuracyPct > 100 ||
+    !Number.isFinite(seconds) ||
+    seconds < 0 ||
+    seconds > 600
+  ) {
+    return null;
+  }
+  return { wpm, accuracyPct, seconds };
+}

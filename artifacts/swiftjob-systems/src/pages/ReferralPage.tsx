@@ -380,14 +380,14 @@ export function ReferralPage() {
   // Candidates without a private room are pointed at the matching job
   // opening (when one exists) instead of a login wall.
   const applyFallback = !hasNextStepFlow && !referral.meetingUrl && !!applyHref;
-  const ctaHref = referral.meetingUrl ?? applyHref ?? "/candidate/applications";
+  const ctaHref = referral.meetingUrl ?? applyHref ?? "/careers";
   const flowCopy = {
-    waitTitle: content.waitTitle,
-    waitBody: content.waitBody,
-    readyTitle: content.readyTitle,
-    readyBody: content.readyBody,
-    openRoomLabel: content.openRoomLabel,
-    roomNote: content.roomNote,
+    waitTitle: interpolate(content.waitTitle ?? "", referral.fullName, referral.jobTitle ?? "", referral.referralCode, referredBy, hrEmail),
+    waitBody: interpolate(content.waitBody ?? "", referral.fullName, referral.jobTitle ?? "", referral.referralCode, referredBy, hrEmail),
+    readyTitle: interpolate(content.readyTitle ?? "", referral.fullName, referral.jobTitle ?? "", referral.referralCode, referredBy, hrEmail),
+    readyBody: interpolate(content.readyBody ?? "", referral.fullName, referral.jobTitle ?? "", referral.referralCode, referredBy, hrEmail),
+    openRoomLabel: interpolate(content.openRoomLabel ?? "", referral.fullName, referral.jobTitle ?? "", referral.referralCode, referredBy, hrEmail),
+    roomNote: interpolate(content.roomNote ?? "", referral.fullName, referral.jobTitle ?? "", referral.referralCode, referredBy, hrEmail),
   };
 
   const handleContinue = async () => {

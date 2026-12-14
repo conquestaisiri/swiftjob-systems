@@ -4,11 +4,12 @@ import { adminFetch } from "@/lib/adminApi";
 
 /**
  * Owner analytics panel (PLAN section 6.3). Reads
- * GET /api/admin/analytics/summary, which is being built separately.
+ * GET /api/admin/analytics/summary.
  *
- * Until that endpoint exists (404) or the network fails, this panel renders
- * a clean empty state instead of an error, so Overview never breaks because
- * of analytics. Other failures show the same alert pattern as Overview.
+ * Until that endpoint exists (404, version skew) or the network fails,
+ * this panel renders a clean empty state instead of an error, so Overview
+ * never breaks because of analytics. Server errors (5xx) surface as an
+ * alert — they are never mistaken for an empty week.
  *
  * Assumed contract (every field optional; read defensively, and a wrapped
  * shape such as { summary: { ... } } is also accepted):
@@ -158,9 +159,12 @@ export function AnalyticsInsights() {
         const message = err instanceof Error ? err.message : "";
         // Endpoint not deployed yet (404) or a network failure: show the
         // clean empty state rather than alarming the owner with an alert.
-        const notReady =
-          err instanceof TypeError ||
-          /404|not found|failed to fetch|network/i.test(message);
+        // Version skew (404 from an older deployment) or a genuine network
+        // failure renders the clean empty state. HTTP 5xx errors carry a
+        // `status` (adminFetch) and fall through to the error alert — a
+        // broken backend must not masquerade as a quiet week.
+        const status = (err as { status?: number })?.status;
+        const notReady = err instanceof TypeError || status === 404;
         if (notReady) {
           setState("empty");
         } else {

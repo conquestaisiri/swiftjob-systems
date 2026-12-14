@@ -22,6 +22,8 @@ import {
   type Job,
 } from "@/data/jobs";
 import { fetchJobs } from "@/lib/jobsApi";
+import { translate, type TranslationKey } from "@/lib/i18n";
+import { getStoredLanguage, LOCALE_CHANGE_EVENT } from "@/lib/locale";
 import { parseDateOnly } from "@/lib/utils";
 import { CAREERS_EMAIL } from "@/lib/contact";
 import { trackClientEvent } from "@/lib/tracking";
@@ -51,8 +53,9 @@ function formatDate(iso: string) {
   return `${months} month${months === 1 ? "" : "s"} ago`;
 }
 
-function JobCard({ job }: { job: Job }) {
+function JobCard({ job, lang }: { job: Job; lang: string }) {
   const referralCode = new URLSearchParams(window.location.search).get("ref");
+  const tx = (key: TranslationKey) => translate(lang, key);
   return (
     <div
       style={{
@@ -104,7 +107,7 @@ function JobCard({ job }: { job: Job }) {
         </div>
 
         <div className="job-card-cta">
-          View Position <ArrowUpRight size={14} />
+          {tx("careers.viewPosition")} <ArrowUpRight size={14} />
         </div>
       </Link>
       <div
@@ -123,6 +126,17 @@ function JobCard({ job }: { job: Job }) {
 }
 
 export function CareersPage() {
+  const [lang, setLang] = useState<string>(() => getStoredLanguage());
+  useEffect(() => {
+    const sync = () => setLang(getStoredLanguage());
+    window.addEventListener(LOCALE_CHANGE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  const tx = (key: TranslationKey) => translate(lang, key);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -267,15 +281,11 @@ export function CareersPage() {
             OPEN POSITIONS
           </div>
           <h1 className="careers-hero-title reveal">
-            Browse our
+            {tx("careers.titleA")}
             <br />
-            <em>remote roles.</em>
+            <em>{tx("careers.titleB")}</em>
           </h1>
-          <p className="careers-hero-sub reveal">
-            Positions below are active listings with clear requirements,
-            working arrangements, compensation, and a simple way to apply.
-            Training and support are explained during the hiring process.
-          </p>
+          <p className="careers-hero-sub reveal">{tx("careers.sub")}</p>
           <div className="careers-hero-stats reveal">
             <span>
               <strong>{jobs.length}</strong> open positions
@@ -328,13 +338,13 @@ export function CareersPage() {
               <Search size={17} className="search-icon" />
               <input
                 type="search"
-                placeholder="Search by title, department, or keyword…"
+                placeholder={tx("careers.searchPlaceholder")}
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
                 }}
                 className="careers-search"
-                aria-label="Search positions"
+                aria-label={tx("careers.searchPlaceholder")}
               />
               {query && (
                 <button
@@ -348,9 +358,10 @@ export function CareersPage() {
             </div>
             <button
               className={`filters-toggle ${filtersOpen ? "active" : ""}`}
+              aria-expanded={filtersOpen}
               onClick={() => setFiltersOpen(!filtersOpen)}
             >
-              <SlidersHorizontal size={15} /> Filters
+              <SlidersHorizontal size={15} /> {tx("careers.filters")}
               {hasActiveFilters && <span className="filter-badge" />}
             </button>
             <button
@@ -362,7 +373,7 @@ export function CareersPage() {
               aria-pressed={savedOnly}
               data-testid="saved-only-toggle"
             >
-              <Bookmark size={15} aria-hidden="true" /> Saved only
+              <Bookmark size={15} aria-hidden="true" /> {tx("careers.savedOnly")}
             </button>
           </div>
 
@@ -450,7 +461,7 @@ export function CareersPage() {
               </div>
               {hasActiveFilters && (
                 <button className="clear-filters-btn" onClick={clearFilters}>
-                  <X size={13} /> Clear all
+                  <X size={13} /> {tx("careers.clearFilters")}
                 </button>
               )}
             </div>
@@ -464,7 +475,7 @@ export function CareersPage() {
           {loading ? (
             <div className="no-results">
               <Loader2 size={40} className="spin" />
-              <h3>Loading positions…</h3>
+              <h3>{tx("careers.loading")}</h3>
               <p>Fetching the latest openings.</p>
             </div>
           ) : loadError ? (
@@ -472,17 +483,24 @@ export function CareersPage() {
               <AlertCircle size={40} />
               <h3>Something went wrong</h3>
               <p>{loadError}</p>
+              <button
+                type="button"
+                className="button button-blue"
+                onClick={() => window.location.reload()}
+              >
+                Try again
+              </button>
             </div>
           ) : (
             <>
               <div className="careers-results-header">
-                <span className="results-count">
+                <span className="results-count" aria-live="polite">
                   <strong>{filtered.length}</strong> position
                   {filtered.length !== 1 ? "s" : ""} found
                   {hasActiveFilters && " · "}
                   {hasActiveFilters && (
                     <button className="inline-clear" onClick={clearFilters}>
-                      Clear filters
+                      {tx("careers.clearFilters")}
                     </button>
                   )}
                 </span>
@@ -494,7 +512,7 @@ export function CareersPage() {
                   // No jobs at all — don't blame filters that aren't applied.
                   <div className="no-results">
                     <Search size={40} />
-                    <h3>No open positions right now</h3>
+                    <h3>{tx("careers.empty")}</h3>
                     <p>
                       We're not hiring for any roles at this exact moment. Check
                       back soon — new positions are posted regularly.
@@ -503,7 +521,7 @@ export function CareersPage() {
                 ) : savedOnly && savedSlugs.size === 0 ? (
                   <div className="no-results">
                     <Bookmark size={40} />
-                    <h3>No saved jobs yet</h3>
+                    <h3>{tx("careers.emptySaved")}</h3>
                     <p>
                       Use the Save job button on any position and it will show
                       up here. Turn off Saved only to browse all positions.
@@ -533,7 +551,7 @@ export function CareersPage() {
                       className="button button-blue"
                       onClick={clearFilters}
                     >
-                      Clear all filters
+                      {tx("careers.clearFilters")}
                     </button>
                   </div>
                 )
@@ -541,7 +559,7 @@ export function CareersPage() {
                 <>
                   <div className="jobs-grid">
                     {filtered.map((job) => (
-                      <JobCard key={job.slug} job={job} />
+                      <JobCard key={job.slug} job={job} lang={lang} />
                     ))}
                   </div>
                 </>
@@ -613,7 +631,7 @@ export function CareersPage() {
             >
               DON'T SEE THE RIGHT ROLE?
             </div>
-            <h2 className="careers-cta-heading">Send us your CV.</h2>
+            <h2 className="careers-cta-heading">{tx("careers.ctaTitle")}</h2>
             <p className="careers-cta-sub">
               We keep a pool of strong candidates and match them to roles as
               they open. Email your CV to{" "}

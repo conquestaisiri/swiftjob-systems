@@ -178,7 +178,13 @@ export function Applications({ token }: ApplicationsProps) {
   const [search, setSearch] = useState(
     () => new URLSearchParams(window.location.search).get("search") ?? "",
   );
-  const [statusFilter, setStatusFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState(() => {
+    const initial =
+      new URLSearchParams(window.location.search).get("status") ?? "";
+    return (STATUS_OPTIONS as readonly string[]).includes(initial)
+      ? initial
+      : "";
+  });
   const [footprintFilter, setFootprintFilter] = useState("");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -650,7 +656,7 @@ export function Applications({ token }: ApplicationsProps) {
                           <button
                             onClick={() => requestShortlist(app)}
                             className="action-btn action-btn-edit"
-                            title="Edit shortlist details (link, key, instructions)"
+                            title="Edit shortlist details (room link, wait time, email)"
                           >
                             <Pencil size={16} />
                           </button>
@@ -1290,6 +1296,26 @@ function AssessmentDetailView({ detail }: { detail: AssessmentDetail }) {
         </section>
       )}
 
+      {(() => {
+        const typing = (detail.systemCheck as { typing?: unknown })?.typing;
+        if (!typing || typeof typing !== "object" || Array.isArray(typing)) {
+          return null;
+        }
+        const t = typing as Record<string, unknown>;
+        const wpm = Number(t.wpm);
+        const accuracyPct = Number(t.accuracyPct);
+        const seconds = Number(t.seconds);
+        if (![wpm, accuracyPct, seconds].every(Number.isFinite)) return null;
+        return (
+          <section className="assessment-question" style={{ marginTop: 18 }}>
+            <h5>Typing check</h5>
+            <p className="assessment-meta">
+              {wpm} WPM · {accuracyPct}% accuracy · {seconds}s
+            </p>
+          </section>
+        );
+      })()}
+
       {config && detail.responses ? (
         <>
           <h5>Multiple choice</h5>
@@ -1363,6 +1389,7 @@ function ShortlistModal({
   onClose: () => void;
   onConfirm: (opts: {
     nextStepDelay: number | null;
+    roomLink: string | null;
     notifyCandidate: boolean;
   }) => Promise<void>;
 }) {
@@ -1371,6 +1398,9 @@ function ShortlistModal({
     application.nextStepDelay ? String(application.nextStepDelay) : "",
   );
   const [notifyCandidate, setNotifyCandidate] = useState(!isEdit);
+  const [roomLink, setRoomLink] = useState(
+    application.roomLink ?? application.meetLink ?? "",
+  );
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -1393,10 +1423,17 @@ function ShortlistModal({
       delay = Math.round(parsed);
     }
 
+    const cleanRoomLink = roomLink.trim();
+    if (cleanRoomLink && !/^https?:\/\//i.test(cleanRoomLink)) {
+      setError("Room link must be a valid http(s) URL, or leave it blank.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       await onConfirm({
         nextStepDelay: delay,
+        roomLink: cleanRoomLink || null,
         notifyCandidate,
       });
     } finally {
@@ -1471,6 +1508,21 @@ function ShortlistModal({
                 <p className="text-xs text-slate-400 mt-1">
                   After this wait the candidate's room link is revealed. Blank =
                   use the app-wide default (Settings → Next step).
+                </p>
+              </div>
+              <div className="mt-4">
+                <label className="block text-sm font-medium text-slate-700 mb-1">
+                  Room link for this candidate (optional)
+                </label>
+                <input
+                  type="url"
+                  value={roomLink}
+                  onChange={(e) => setRoomLink(e.target.value)}
+                  placeholder="https://… (blank uses the app-wide default)"
+                  className="w-full px-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                />
+                <p className="text-xs text-slate-400 mt-1">
+                  Overrides the app-wide room link for this candidate only.
                 </p>
               </div>
             </div>

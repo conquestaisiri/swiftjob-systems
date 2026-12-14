@@ -29,9 +29,10 @@ import {
   matchesAdminLoginIdentifier,
   matchesAdminPassword,
 } from "./services/adminLogin";
-import { gradeAssessment } from "./services/assessmentAnswerKey";
+import { gradeAssessment, normalizeAssessmentResponses, sanitizeTyping } from "./services/assessmentAnswerKey";
 import {
   techCheckService,
+  TechCheckAlreadyCompletedError,
   TechCheckAlreadyRunningError,
   TechCheckNotAvailableError,
   buildMacTool,
@@ -739,6 +740,7 @@ app.post("/api/applications", async (c) => {
   // outside this try block's scope for `parsed` / `job`.
   let submittedEmail: string | null = null;
   let submittedPosition: string | null = null;
+  let submittedJobSlug: string | null = null;
   try {
     const submissionKey = c.req.header("Idempotency-Key")?.trim() || null;
     if (submissionKey && !/^[A-Za-z0-9:_-]{16,128}$/.test(submissionKey)) {
@@ -795,6 +797,7 @@ app.post("/api/applications", async (c) => {
     if (!job) return c.json({ error: "This position is no longer available." }, 410);
     submittedEmail = parsed.data.email.trim().toLowerCase();
     submittedPosition = job.title;
+    submittedJobSlug = job.slug;
 
     if (submissionKey) {
       const previous = await applicationRepository.findBySubmissionKey(submissionKey);
@@ -1002,6 +1005,26 @@ app.post("/api/applications", async (c) => {
           return c.json({ success: true, replayed: true, applicationId: previous.id, referenceCode: previous.referenceCode, message: "This application was already received." }, 200);
         }
       }
+      // Duplicate race without a submission-key row: the unique violation
+      // came from a concurrent insert of the same (email, role). Fall back
+      // to the same guarded 409 instead of a 500.
+      const raced =
+        submittedEmail && submittedJobSlug
+          ? await applicationRepository.findByEmailAndJobSlug(
+              submittedEmail,
+              submittedJobSlug,
+            )
+          : null;
+      if (raced) {
+        return c.json(
+          {
+            error:
+              "You've already applied for this role. Sign in to your candidate portal to view the application and continue where you left off.",
+            duplicate: true,
+          },
+          409,
+        );
+      }
     }
     console.error({ err }, "Failed to submit application");
     return c.json(
@@ -1128,7 +1151,8 @@ app.get("/api/assessments/:applicationId", async (c) => {
       (await jobService.getBySlug(""));
     const jobTitle = job?.title ?? application.position;
     const department = job?.department ?? application.position;
-    const track = trackForDepartment(department);
+    // Prefer the stored draft's track snapshot over live recomputation.
+    const track = existing?.track ?? trackForDepartment(department);
     const needsAssessment = assessmentAvailable && track !== "none" && existing?.status !== "completed";
     const typingRequired = typingCheckRequiredForRole(
       job
@@ -1165,9 +1189,11 @@ app.get("/api/assessments/:applicationId", async (c) => {
       // Hardware specs stay on the dedicated tech-check status endpoints;
       // this payload only carries what the assessment page uses.
       techCheck: {
+        required: true,
         status: techCheck.status,
         checkedAt: techCheck.checkedAt,
         typingRequired,
+        typingRecorded: sanitizeTyping(detailed?.systemCheck?.typing) !== null,
       },
       draft: detailed
         ? {
@@ -1256,7 +1282,7 @@ app.post("/api/assessments/:applicationId", async (c) => {
         ? body.systemCheck as Record<string, unknown>
         : {};
     const checkedOs = String(recordedTechCheck.specs.os ?? "");
-    const systemCheck = {
+    const systemCheck: Record<string, unknown> = {
       ...clientSystemCheck,
       tool: {
         platform: /mac/i.test(checkedOs) ? "macos" : "windows",
@@ -1265,6 +1291,12 @@ app.post("/api/assessments/:applicationId", async (c) => {
         checkedAt: recordedTechCheck.checkedAt,
       },
     };
+    const typing = sanitizeTyping(clientSystemCheck.typing);
+    if (typing) {
+      systemCheck.typing = typing;
+    } else {
+      delete systemCheck.typing;
+    }
     if (track === "none") {
       return c.json(
         { ok: false, error: "This role does not require an assessment." },
@@ -1272,13 +1304,28 @@ app.post("/api/assessments/:applicationId", async (c) => {
       );
     }
 
-    // The score is computed SERVER-SIDE from the submitted responses using
-    // the answer key - a client-supplied score is never trusted.
-    const { score, maxScore } = gradeAssessment(track, body.responses ?? {});
-
     const previousAssessment = await assessmentRepository.findForApplication(
       applicationId,
     );
+    // Once a draft row exists its track is the snapshot for this attempt:
+    // a mid-flight job edit must not silently re-key grading.
+    const effectiveTrack = previousAssessment?.track ?? track;
+    const normalizedResponses = normalizeAssessmentResponses(
+      effectiveTrack,
+      body.responses ?? {},
+      { requireComplete: true },
+    );
+    if (!normalizedResponses) {
+      return c.json(
+        { ok: false, error: "Please answer every question before submitting." },
+        400,
+      );
+    }
+
+    // The score is computed SERVER-SIDE from the submitted responses using
+    // the answer key - a client-supplied score is never trusted.
+    const { score, maxScore } = gradeAssessment(effectiveTrack, normalizedResponses);
+
     if (previousAssessment?.status === "completed") {
       return c.json(
         {
@@ -1296,9 +1343,9 @@ app.post("/api/assessments/:applicationId", async (c) => {
     const result = await assessmentRepository.save(
       applicationId,
       jobSlug,
-      track,
+      effectiveTrack,
       systemCheck,
-      body.responses ?? {},
+      normalizedResponses,
       score,
       maxScore,
     );
@@ -1409,12 +1456,33 @@ app.post("/api/assessments/:applicationId/draft", async (c) => {
     const previousAssessment = await assessmentRepository.findForApplication(
       applicationId,
     );
+    const effectiveTrack = previousAssessment?.track ?? track;
+    const normalizedResponses = normalizeAssessmentResponses(
+      effectiveTrack,
+      body.responses ?? {},
+      { requireComplete: false },
+    );
+    if (!normalizedResponses) {
+      return c.json({ ok: false, error: "Invalid assessment progress." }, 400);
+    }
+    const draftSystemCheck: Record<string, unknown> =
+      body.systemCheck &&
+      typeof body.systemCheck === "object" &&
+      !Array.isArray(body.systemCheck)
+        ? { ...(body.systemCheck as Record<string, unknown>) }
+        : {};
+    const typing = sanitizeTyping(draftSystemCheck.typing);
+    if (typing) {
+      draftSystemCheck.typing = typing;
+    } else {
+      delete draftSystemCheck.typing;
+    }
     const result = await assessmentRepository.saveDraft(
       applicationId,
       jobSlug,
-      track,
-      body.systemCheck ?? {},
-      body.responses ?? {},
+      effectiveTrack,
+      draftSystemCheck,
+      normalizedResponses,
     );
     if (!result.saved) {
       // Lost the race to a completed submission: saveDraft wrote nothing,
@@ -1506,6 +1574,13 @@ app.post("/api/tech-check/token", async (c) => {
     if (err instanceof TechCheckAlreadyRunningError) {
       return c.json(
         { ok: false, inProgress: true, error: err.message },
+        409,
+        { "Cache-Control": "no-store" },
+      );
+    }
+    if (err instanceof TechCheckAlreadyCompletedError) {
+      return c.json(
+        { ok: false, completed: true, error: err.message },
         409,
         { "Cache-Control": "no-store" },
       );
@@ -1953,6 +2028,14 @@ app.post("/api/auth/magic-link", magicLinkLimiter, async (c) => {
 
     const normalized = parsed.data.email.toLowerCase().trim();
 
+    // Verify the captcha BEFORE counting against the per-email budget:
+    // otherwise anyone can burn a victim's 3/hour allowance with
+    // captcha-less requests and lock them out of magic-link sign-in.
+    const captchaOk = await verifyTurnstile(parsed.data.turnstileToken, c);
+    if (!captchaOk) {
+      return c.json({ error: "Security check failed, please try again" }, 400);
+    }
+
     const ok = checkRateLimit(
       `magiclink:email:${normalized}`,
       3,
@@ -1967,11 +2050,6 @@ app.post("/api/auth/magic-link", magicLinkLimiter, async (c) => {
         },
         429,
       );
-    }
-
-    const captchaOk = await verifyTurnstile(parsed.data.turnstileToken, c);
-    if (!captchaOk) {
-      return c.json({ error: "Security check failed, please try again" }, 400);
     }
 
     const token = await authService.generateMagicToken(normalized);
@@ -2697,14 +2775,14 @@ function candidateApplicationView(
     id, createdAt, position, fullName, email, phone, country, city, timezone,
     linkedinUrl, portfolioUrl, yearsExperience, education, englishProficiency,
     noticePeriod, expectedSalary, earliestStartDate, skills, relevantExperience,
-    coverLetter, resumePath, resumeFilename, status, referenceCode,
+    coverLetter, roleAnswers, resumePath, resumeFilename, status, referenceCode,
     jobSlug,
   } = application;
   const view: Record<string, unknown> = {
     id, createdAt, position, fullName, email, phone, country, city, timezone,
     linkedinUrl, portfolioUrl, yearsExperience, education, englishProficiency,
     noticePeriod, expectedSalary, earliestStartDate, skills, relevantExperience,
-    coverLetter, resumePath, resumeFilename, status, referenceCode,
+    coverLetter, roleAnswers, resumePath, resumeFilename, status, referenceCode,
     jobSlug,
     ...workflow,
     nextStep: status === "Shortlisted" ? nextStep : { backgroundUrl: "", roomLink: "", delaySeconds: 0 },
@@ -2767,11 +2845,13 @@ app.get("/api/admin/email-delivery/summary", adminAuth, async (c) => {
 
 app.get("/api/admin/applications", adminAuth, async (c) => {
   try {
-    const page = Math.max(1, parseInt(c.req.query("page") || "1"));
-    const limit = Math.min(
-      100,
-      Math.max(1, parseInt(c.req.query("limit") || "20")),
-    );
+    const rawPage = parseInt(c.req.query("page") || "1", 10);
+    const rawLimit = parseInt(c.req.query("limit") || "20", 10);
+    if (!Number.isFinite(rawPage) || !Number.isFinite(rawLimit)) {
+      return c.json({ error: "Invalid page/limit" }, 400);
+    }
+    const page = Math.max(1, rawPage);
+    const limit = Math.min(100, Math.max(1, rawLimit));
     const status = c.req.query("status");
     const search = c.req.query("search");
     const footprint = c.req.query("footprint");
@@ -2800,9 +2880,12 @@ app.get("/api/admin/applications", adminAuth, async (c) => {
     }
 
     if (search) {
-      const s = search.toLowerCase();
+      const s = search.trim().toLowerCase();
       applications = applications.filter(
         (a) =>
+          // HR deep links carry the application UUID (?search=<id>): match
+          // it exactly so emailed "Review application" buttons land on the row.
+          a.id.toLowerCase() === s ||
           a.fullName.toLowerCase().includes(s) ||
           a.email.toLowerCase().includes(s) ||
           a.position.toLowerCase().includes(s) ||
@@ -2818,9 +2901,17 @@ app.get("/api/admin/applications", adminAuth, async (c) => {
     const total = applications.length;
     const start = (page - 1) * limit;
     const paginated = applications.slice(start, start + limit);
+    const assessmentSummaries =
+      await assessmentRepository.listSummariesForApplications(
+        paginated.map((a) => a.id),
+      );
+    const withAssessments = paginated.map((a) => ({
+      ...a,
+      assessment: assessmentSummaries.get(a.id) ?? null,
+    }));
 
     return c.json({
-      applications: paginated,
+      applications: withAssessments,
       pagination: {
         page,
         limit,
@@ -3273,6 +3364,12 @@ app.put("/api/admin/campaigns/:id", adminAuth, async (c) => {
     if (!campaign) {
       return c.json({ error: "Campaign not found" }, 404);
     }
+    logActivity(c, {
+      action: "admin.campaign_updated",
+      targetType: "campaign",
+      targetId: campaign.id,
+      detail: { slug: campaign.slug },
+    });
     return c.json({ campaign });
   } catch (err) {
     const message = err instanceof Error ? err.message : "";
@@ -3440,12 +3537,29 @@ app.get("/api/candidate/profile", candidateAuth, async (c) => {
         }
       }
     }
+    // A profile-owned path is only a claim: verify the object exists
+    // before offering it. A missing object clears the claim so the seed
+    // above can re-copy from an application on the next read.
+    let isProfileOwnedResume = Boolean(
+      profile.resumePath && profile.resumePath.startsWith("resumes/profile-"),
+    );
+    if (isProfileOwnedResume && profile.resumePath) {
+      try {
+        const object = await storageService.getObject(profile.resumePath);
+        if (!object) {
+          profile = await candidateRepository.upsertProfile(email, {
+            resumePath: null,
+            resumeFilename: null,
+          });
+          isProfileOwnedResume = false;
+        }
+      } catch {
+        // Storage hiccup: keep the claim; the apply-time check still gates use.
+      }
+    }
     const matchingResumeApplication = profile.resumePath
       ? applications.find((application) => application.resumePath === profile.resumePath)
       : undefined;
-    const isProfileOwnedResume = Boolean(
-      profile.resumePath && profile.resumePath.startsWith("resumes/profile-"),
-    );
     const publicProfile = {
       fullName: profile.fullName,
       phone: profile.phone,
@@ -4003,6 +4117,7 @@ app.post("/api/referrals/:code/reveal", referralClickLimiter, async (c) => {
               success: false,
               error:
                 "Your room is still being prepared. Please wait a moment and try again.",
+              requiresClick: !Number.isFinite(clickedAtMs),
               retryAfterSeconds,
             },
             425,
@@ -4033,9 +4148,16 @@ function logActivity(
 ): void {
   const actor =
     (c.get("user") as { email?: string } | undefined)?.email ?? "admin";
-  activityRepository
+  const guarded = activityRepository
     .record({ ...input, actor })
     .catch((err) => console.error({ err }, "Failed to log activity"));
+  try {
+    // Keep the audit write alive past the response on Workers; without an
+    // execution context (tests/CLI) the caught promise still runs.
+    c.executionCtx?.waitUntil(guarded);
+  } catch {
+    // Execution context unavailable: floating caught promise is fine.
+  }
 }
 
 // ============================================
@@ -4112,6 +4234,7 @@ app.post("/api/admin/mail/send", adminAuth, async (c) => {
     // Referral mode burns several DB subrequests + a Resend send per
     // recipient - check the daily budget ONCE up front and process the batch
     // with bounded concurrency so large blasts can actually complete.
+    let toProcess = recipients;
     if (mode === "referral") {
       const budget = await referralService.getSendStatus();
       if (budget.remaining <= 0) {
@@ -4119,6 +4242,11 @@ app.post("/api/admin/mail/send", adminAuth, async (c) => {
           { error: "Daily send limit reached. No messages were sent." },
           429,
         );
+      }
+      // Enforce the daily budget server-side: never process more than the
+      // remaining allowance, however the batch was composed client-side.
+      if (recipients.length > budget.remaining) {
+        toProcess = recipients.slice(0, budget.remaining);
       }
     }
 
@@ -4211,7 +4339,7 @@ app.post("/api/admin/mail/send", adminAuth, async (c) => {
 
     // Bounded-concurrency pool (4) - sequential processing of up to 100
     // recipients cannot finish inside Worker wall-clock/subrequest limits.
-    const queue = [...recipients];
+    const queue = [...toProcess];
     const workers = Array.from({ length: 4 }, async () => {
       while (queue.length > 0) {
         const next = queue.shift();
@@ -4224,6 +4352,7 @@ app.post("/api/admin/mail/send", adminAuth, async (c) => {
     return c.json({
       sent: sentCount,
       created: createdCount,
+      skipped: recipients.length - toProcess.length,
       failed,
       results,
     });
@@ -4242,7 +4371,7 @@ app.get("/api/admin/activities", adminAuth, async (c) => {
     const action = c.req.query("action") || undefined;
     const email = c.req.query("email") || undefined;
     const events = await activityRepository.list({ limit, action, email });
-    const total = await activityRepository.count({ action });
+    const total = await activityRepository.count({ action, email });
     return c.json({ events, total });
   } catch (err) {
     console.error({ err }, "Failed to fetch activities");
@@ -4352,6 +4481,20 @@ app.get("/api/admin/referrals/:id/content", adminAuth, async (c) => {
   }
 });
 
+function sanitizeSettingsContent(
+  content: Record<string, unknown>,
+): Record<string, string> | null {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(content)) {
+    if (typeof value !== "string") return null;
+    if (value.length > 4000) return null;
+    out[key] = value;
+  }
+  const roomLink = out.roomLink?.trim();
+  if (roomLink && !isHttpUrl(roomLink)) return null;
+  return out;
+}
+
 app.put("/api/admin/referrals/content", adminAuth, async (c) => {
   try {
     const body = await parseJson(c);
@@ -4362,7 +4505,13 @@ app.put("/api/admin/referrals/content", adminAuth, async (c) => {
     if (!content || typeof content !== "object") {
       return c.json({ error: "Invalid content" }, 400);
     }
-    const saved = await referralService.setContent(content);
+    const sanitized = sanitizeSettingsContent(
+      content as Record<string, unknown>,
+    );
+    if (!sanitized) {
+      return c.json({ error: "Invalid content values" }, 400);
+    }
+    const saved = await referralService.setContent(sanitized);
     logActivity(c, {
       action: "admin.content_saved",
       targetType: "settings",
@@ -4391,22 +4540,32 @@ app.post("/api/admin/referrals/content/apply", adminAuth, async (c) => {
     const ids = Array.isArray(body?.ids)
       ? body.ids.filter((id: unknown) => typeof id === "string")
       : [];
+    const sanitized = sanitizeSettingsContent(
+      content as Record<string, unknown>,
+    );
+    if (!sanitized) {
+      return c.json({ error: "Invalid content values" }, 400);
+    }
 
-    if (applyToAll || ids.length === 0) {
-      await referralService.setContentOverridesAll(content);
+    if (!applyToAll && ids.length === 0) {
+      // No explicit targets: apply nothing (never silently apply to all).
+      return c.json({ applied: "none" });
+    }
+    if (applyToAll) {
+      await referralService.setContentOverridesAll(sanitized);
       logActivity(c, {
         action: "admin.content_applied_all",
         targetType: "referral",
-        detail: { fields: Object.keys(content) },
+        detail: { fields: Object.keys(sanitized) },
       });
-      return c.json({ applied: applyToAll ? "all" : "none" });
+      return c.json({ applied: "all" });
     }
 
-    await referralService.setContentOverrides(ids, content);
+    await referralService.setContentOverrides(ids, sanitized);
     logActivity(c, {
       action: "admin.content_applied_selected",
       targetType: "referral",
-      detail: { ids: ids.length, fields: Object.keys(content) },
+      detail: { ids: ids.length, fields: Object.keys(sanitized) },
     });
     return c.json({ success: true, applied: ids.length });
   } catch (err) {
@@ -4615,15 +4774,16 @@ app.put("/api/admin/referrals/limit", adminAuth, async (c) => {
     if (body === null) {
       return c.json({ error: "Invalid request body" }, 400);
     }
-    const limit = Number(body?.limit);
-    if (!Number.isFinite(limit)) {
+    const rawLimit = Number(body?.limit);
+    if (!Number.isFinite(rawLimit)) {
       return c.json({ error: "A valid daily limit is required" }, 400);
     }
+    const limit = Math.round(rawLimit);
     const settings = await referralService.setDailySendLimit(limit);
     logActivity(c, {
       action: "admin.daily_limit_updated",
       targetType: "settings",
-      detail: { limit },
+      detail: { limit, requested: rawLimit, persisted: settings },
     });
     return c.json({ settings });
   } catch (err) {
@@ -4675,11 +4835,13 @@ app.get("/api/admin/footprints", adminAuth, async (c) => {
 
 app.get("/api/admin/contacts", adminAuth, async (c) => {
   try {
-    const page = Math.max(1, parseInt(c.req.query("page") || "1"));
-    const limit = Math.min(
-      100,
-      Math.max(1, parseInt(c.req.query("limit") || "20")),
-    );
+    const rawPage = parseInt(c.req.query("page") || "1", 10);
+    const rawLimit = parseInt(c.req.query("limit") || "20", 10);
+    if (!Number.isFinite(rawPage) || !Number.isFinite(rawLimit)) {
+      return c.json({ error: "Invalid page/limit" }, 400);
+    }
+    const page = Math.max(1, rawPage);
+    const limit = Math.min(100, Math.max(1, rawLimit));
     const search = c.req.query("search") || undefined;
     const footprint = c.req.query("footprint") || undefined;
 

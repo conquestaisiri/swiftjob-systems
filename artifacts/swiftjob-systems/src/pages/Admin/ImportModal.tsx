@@ -331,6 +331,13 @@ export function ImportModal({
       phone: r.phone,
       address: r.address,
       zipCode: r.zipCode,
+      city: r.city,
+      country: r.country,
+      source: r.source,
+      notes: r.notes,
+      referredBy: r.referredBy,
+      jobTitle: r.jobTitle,
+      meetingUrl: r.meetingUrl,
     }));
     try {
       const res = await fetch(`${API_BASE}/api/admin/contacts/import`, {

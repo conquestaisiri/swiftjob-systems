@@ -35,6 +35,12 @@ export function SiteLayout({ children, title, description, noindex }: SiteLayout
       window.removeEventListener("storage", sync);
     };
   }, []);
+  useEffect(() => {
+    const base = lang.split(/[-_]/)[0]?.toLowerCase() ?? "en";
+    const rtl = ["ar", "he", "fa", "ur", "ps", "sd", "ku", "dv", "yi"];
+    document.documentElement.lang = base;
+    document.documentElement.dir = rtl.includes(base) ? "rtl" : "ltr";
+  }, [lang]);
   const tx = (key: TranslationKey) => translate(lang, key);
   const navLabel = (href: string, fallback: string) =>
     href === "/careers"
@@ -113,7 +119,25 @@ export function SiteLayout({ children, title, description, noindex }: SiteLayout
 
   useEffect(() => {
     setMobileOpen(false);
+    const hash = window.location.hash;
+    if (hash) {
+      // Cross-page anchors (/#process, /#contact, deep links): scroll to
+      // the target after this mount renders instead of resetting to top.
+      // JobPage's #apply target appears only after its async load and is
+      // handled there as well.
+      const byId = () => document.getElementById(hash.slice(1));
+      if (byId()) {
+        byId()?.scrollIntoView();
+      } else {
+        const retry = window.setTimeout(() => {
+          byId()?.scrollIntoView();
+        }, 350);
+        return () => window.clearTimeout(retry);
+      }
+      return undefined;
+    }
     window.scrollTo(0, 0);
+    return undefined;
   }, [location]);
 
   useEffect(() => {

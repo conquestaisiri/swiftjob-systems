@@ -315,6 +315,13 @@ export const contacts = pgTable("contacts", {
   phone: text("phone"),
   address: text("address"),
   postalCode: text("postal_code"),
+  city: text("city"),
+  country: text("country"),
+  source: text("source"),
+  notes: text("notes"),
+  referredBy: text("referred_by"),
+  jobTitle: text("job_title"),
+  meetingUrl: text("meeting_url"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .defaultNow()
     .notNull(),

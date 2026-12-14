@@ -496,7 +496,13 @@ export const candidateRepository = {
     const [existing] = await db.select().from(candidateReferralLinks)
       .where(and(eq(candidateReferralLinks.ownerEmail, normalized), isNull(candidateReferralLinks.jobSlug), eq(candidateReferralLinks.active, true)))
       .orderBy(asc(candidateReferralLinks.createdAt)).limit(1);
-    return existing ?? this.createReferralLink(normalized, null);
+    if (existing) return existing;
+    // A revoked default must stay revoked: only mint the first-ever
+    // default link, never resurrect one the owner turned off.
+    const [everHadDefault] = await db.select().from(candidateReferralLinks)
+      .where(and(eq(candidateReferralLinks.ownerEmail, normalized), isNull(candidateReferralLinks.jobSlug)))
+      .orderBy(desc(candidateReferralLinks.createdAt)).limit(1);
+    return everHadDefault ?? this.createReferralLink(normalized, null);
   },
 
   async listReferralLinks(ownerEmail: string): Promise<CandidateReferralLink[]> {
@@ -1241,6 +1247,13 @@ export const contactRepository = {
       phone?: string;
       address?: string;
       zipCode?: string;
+      city?: string;
+      country?: string;
+      source?: string;
+      notes?: string;
+      referredBy?: string;
+      jobTitle?: string;
+      meetingUrl?: string;
     }>,
   ): Promise<{ created: Contact[]; updated: Contact[]; skipped: string[] }> {
     const db = getDb();
@@ -1261,6 +1274,13 @@ export const contactRepository = {
       const phone = (row.phone ?? "").trim() || null;
       const address = (row.address ?? "").trim() || null;
       const postalCode = (row.zipCode ?? "").trim() || null;
+      const city = (row.city ?? "").trim() || null;
+      const country = (row.country ?? "").trim() || null;
+      const source = (row.source ?? "").trim() || null;
+      const notes = (row.notes ?? "").trim() || null;
+      const referredBy = (row.referredBy ?? "").trim() || null;
+      const jobTitle = (row.jobTitle ?? "").trim() || null;
+      const meetingUrl = (row.meetingUrl ?? "").trim() || null;
       try {
         if (email) {
           const existing = await this.findByEmail(email);
@@ -1276,6 +1296,13 @@ export const contactRepository = {
             if (!existing.postalCode && postalCode) {
               patch.postalCode = postalCode;
             }
+            if (!existing.city && city) patch.city = city;
+            if (!existing.country && country) patch.country = country;
+            if (!existing.source && source) patch.source = source;
+            if (!existing.notes && notes) patch.notes = notes;
+            if (!existing.referredBy && referredBy) patch.referredBy = referredBy;
+            if (!existing.jobTitle && jobTitle) patch.jobTitle = jobTitle;
+            if (!existing.meetingUrl && meetingUrl) patch.meetingUrl = meetingUrl;
             if (Object.keys(patch).length > 1) {
               const [result] = await db
                 .update(contacts)
@@ -1299,6 +1326,13 @@ export const contactRepository = {
             phone,
             address,
             postalCode,
+            city,
+            country,
+            source,
+            notes,
+            referredBy,
+            jobTitle,
+            meetingUrl,
           })
           .returning();
         created.push(result);
@@ -1586,10 +1620,11 @@ export const activityRepository = {
       .limit(opts.limit ?? 100);
   },
 
-  async count(opts: { action?: string } = {}): Promise<number> {
+  async count(opts: { action?: string; email?: string } = {}): Promise<number> {
     const db = getDb();
     const conditions = [];
     if (opts.action) conditions.push(eq(activities.action, opts.action));
+    if (opts.email) conditions.push(eq(activities.targetEmail, opts.email));
     const whereClause = conditions.length ? and(...conditions) : undefined;
     const rows = await db
       .select({ n: drizzleCount() })

@@ -671,8 +671,12 @@ export function JobsAdmin({ token }: { token: string }) {
         body: JSON.stringify(payload),
       },
     );
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.error || "Failed to save job");
+    if (isUnauthorized(res)) {
+      handleAdminUnauthorized();
+      return;
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(data?.error || "Failed to save job");
     await loadJobs();
     setEditorOpen(null);
   };
@@ -691,7 +695,14 @@ export function JobsAdmin({ token }: { token: string }) {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!res.ok) throw new Error("Failed to delete job");
+      if (isUnauthorized(res)) {
+        handleAdminUnauthorized();
+        return;
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Failed to delete job");
+      }
       setJobs((prev) => prev.filter((j) => j.id !== job.id));
     } catch (err) {
       alert(err instanceof Error ? err.message : "Failed to delete job");
@@ -726,8 +737,12 @@ export function JobsAdmin({ token }: { token: string }) {
         },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to update job");
+      if (isUnauthorized(res)) {
+        handleAdminUnauthorized();
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "Failed to update job");
       setJobs((prev) =>
         prev.map((j) => (j.id === job.id ? { ...j, ...data.job } : j)),
       );

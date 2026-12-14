@@ -13,6 +13,16 @@ import {
 } from "lucide-react";
 import { adminFetch } from "@/lib/adminApi";
 
+/** An active job past its expiresAt is not an open destination (EOD expiry). */
+function isExpiredJob(expiresAt?: string | null): boolean {
+  if (!expiresAt) return false;
+  const raw = /^\d{4}-\d{2}-\d{2}$/.test(expiresAt)
+    ? `${expiresAt}T23:59:59.999Z`
+    : expiresAt;
+  const t = new Date(raw).getTime();
+  return Number.isFinite(t) && t <= Date.now();
+}
+
 interface AdminCampaign {
   id: string;
   name: string;
@@ -461,7 +471,12 @@ export function CampaignsAdmin() {
       if (!Array.isArray(data.jobs)) {
         throw new Error("Unexpected jobs response");
       }
-      setJobs(data.jobs.filter((j: { isActive?: boolean }) => j.isActive !== false));
+      setJobs(
+        data.jobs.filter(
+          (j: { isActive?: boolean; expiresAt?: string | null }) =>
+            j.isActive !== false && !isExpiredJob(j.expiresAt),
+        ),
+      );
       setJobsLoaded(true);
     } catch {
       // Destination picker is optional; keep going without it.

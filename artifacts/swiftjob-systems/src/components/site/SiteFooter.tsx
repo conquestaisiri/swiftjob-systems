@@ -83,7 +83,6 @@ export function SiteFooter({ candidateSignedIn = false }: { candidateSignedIn?: 
           (c) {new Date().getFullYear()} SwiftJob. All rights reserved.
         </span>
         <span>Remote jobs · Free for candidates</span>
-        <span>LinkedIn</span>
       </div>
     </footer>
   );

@@ -42,6 +42,10 @@ const ACTION_LABELS: Record<string, string> = {
   "job.created": "Job created",
   "job.updated": "Job updated",
   "job.deleted": "Job deleted",
+  "admin.campaign_created": "Campaign created",
+  "admin.campaign_updated": "Campaign updated",
+  "admin.campaign_deleted": "Campaign deleted",
+  "admin.candidate_referral_updated": "Candidate referral updated",
 };
 
 const PLATFORM_LABELS: Record<string, string> = {
@@ -168,16 +172,31 @@ export function ActivityAdmin({ token }: { token: string }) {
           <Loader2 size={32} className="animate-spin" />
           <p>Loading activity…</p>
         </div>
-      ) : events.length === 0 ? (
+      ) : events.length === 0 && error ? null : events.length === 0 ? (
         <div className="admin-empty">
           <Activity size={44} />
-          <p>No admin activity recorded yet.</p>
-          <p>
-            Sign-ins, application status changes, job edits and mail sends
-            you perform will appear here. Visitor events (page views,
-            applications, logins) are in the Analytics insights on the
-            Overview page.
-          </p>
+          {actionFilter ? (
+            <>
+              <p>No activity matches this filter.</p>
+              <button
+                type="button"
+                className="button button-outline button-sm"
+                onClick={() => setActionFilter("")}
+              >
+                Clear filter
+              </button>
+            </>
+          ) : (
+            <>
+              <p>No admin activity recorded yet.</p>
+              <p>
+                Sign-ins, application status changes, job edits and mail sends
+                you perform will appear here. Visitor events (page views,
+                applications, logins) are in the Analytics insights on the
+                Overview page.
+              </p>
+            </>
+          )}
         </div>
       ) : (
         <div className="admin-table-wrapper">

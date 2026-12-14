@@ -25,6 +25,8 @@ import { applicationQuestionsForJob } from "@/lib/applicationQuestions";
 import { trackClientEvent } from "@/lib/tracking";
 import { jobPostingJsonLd } from "@/lib/structuredData";
 import { SavedJobsButton } from "@/components/SavedJobsButton";
+import { translate, type TranslationKey } from "@/lib/i18n";
+import { getStoredLanguage, LOCALE_CHANGE_EVENT } from "@/lib/locale";
 
 const TIMEZONES = [
   "UTC-12:00",
@@ -196,11 +198,29 @@ const INITIAL_FORM: FormData = {
 };
 
 export function JobPage() {
+  const [lang, setLang] = useState<string>(() => getStoredLanguage());
+  useEffect(() => {
+    const sync = () => setLang(getStoredLanguage());
+    window.addEventListener(LOCALE_CHANGE_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(LOCALE_CHANGE_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  const tx = (key: TranslationKey) => translate(lang, key);
   const [location, setLocation] = useLocation();
   const slug = location.replace("/careers/", "").replace(/\/$/, "");
   const [job, setJob] = useState<Job | null>(null);
   const [relatedJobs, setRelatedJobs] = useState<Job[]>([]);
   const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    // Deep links to /careers/<slug>#apply: the form only renders after the
+    // async job load, so scroll once it exists.
+    if (job && window.location.hash === "#apply") {
+      document.getElementById("apply")?.scrollIntoView();
+    }
+  }, [job]);
   const [loadError, setLoadError] = useState("");
 
   const [form, setForm] = useState<FormData>(INITIAL_FORM);
@@ -234,6 +254,7 @@ export function JobPage() {
   useEffect(() => {
     setRoleAnswers({});
     setRoleAnswerErrors({});
+    submissionKeyRef.current = null;
     let cancelled = false;
     setLoading(true);
     setLoadError("");
@@ -532,6 +553,34 @@ export function JobPage() {
     if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) {
       newErrors.email = "Please enter a valid email address.";
     }
+    // Mirror the server bounds here so applicants get field-level errors
+    // instead of a generic banner after a round trip.
+    const isHttpUrl = (value: string) => {
+      try {
+        const url = new URL(value);
+        return url.protocol === "http:" || url.protocol === "https:";
+      } catch {
+        return false;
+      }
+    };
+    if (form.linkedinUrl && !isHttpUrl(form.linkedinUrl)) {
+      newErrors.linkedinUrl = "Please enter a valid URL starting with http:// or https://.";
+    }
+    if (form.portfolioUrl && !isHttpUrl(form.portfolioUrl)) {
+      newErrors.portfolioUrl = "Please enter a valid URL starting with http:// or https://.";
+    }
+    if (form.phone && form.phone.length > 40) {
+      newErrors.phone = "Phone number is too long.";
+    }
+    if (form.skills && form.skills.length > 2000) {
+      newErrors.skills = "Skills summary is too long (max 2000 characters).";
+    }
+    if (form.earliestStartDate) {
+      const today = new Date().toISOString().slice(0, 10);
+      if (form.earliestStartDate < today) {
+        newErrors.earliestStartDate = "Start date cannot be in the past.";
+      }
+    }
     if (!resumeFile && !useSavedResume) {
       newErrors.resume = "Upload a CV or select the CV saved in your candidate account.";
     }
@@ -599,6 +648,11 @@ export function JobPage() {
       });
       const json = await res.json();
       if (!res.ok) {
+        if (/already in use/i.test(json.error ?? "")) {
+          // This key belongs to a different submission; mint a fresh one
+          // so a corrected retry is not rejected for the same reason.
+          submissionKeyRef.current = crypto.randomUUID();
+        }
         setDuplicateApplication(json.duplicate === true);
         setServerError(
           json.error ?? "An unexpected error occurred. Please try again.",
@@ -720,14 +774,14 @@ export function JobPage() {
             <div className="job-header-actions">
               <SavedJobsButton slug={job.slug} title={job.title} />
               <a href="#apply" className="button button-mint" onClick={scrollToForm}>
-                Apply now <ArrowUpRight size={17} />
+                {tx("job.applyNow")} <ArrowUpRight size={17} />
               </a>
               <Link
                 href="/careers"
                 className="text-link light-link"
                 style={{ fontSize: 12 }}
               >
-                <ArrowLeft size={14} /> All positions
+                <ArrowLeft size={14} /> {tx("job.allPositions")}
               </Link>
             </div>
           </div>
@@ -742,7 +796,7 @@ export function JobPage() {
             <div className="job-detail">
               {/* Overview */}
               <section className="job-section">
-                <h2>About the role</h2>
+                <h2>{tx("job.about")}</h2>
                 <p>{job.overview}</p>
                 {referralReward && (
                   <div className="referral-reward-callout" role="note">
@@ -754,7 +808,7 @@ export function JobPage() {
 
               {/* Responsibilities */}
               <section className="job-section">
-                <h2>Responsibilities</h2>
+                <h2>{tx("job.responsibilities")}</h2>
                 <ul className="job-list">
                   {job.responsibilities.map((r, i) => (
                     <li key={i}>
@@ -767,7 +821,7 @@ export function JobPage() {
 
               {/* Required Qualifications */}
               <section className="job-section">
-                <h2>Required qualifications</h2>
+                <h2>{tx("job.required")}</h2>
                 <ul className="job-list">
                   {job.requiredQualifications.map((q, i) => (
                     <li key={i}>
@@ -780,7 +834,7 @@ export function JobPage() {
 
               {/* Preferred Qualifications */}
               <section className="job-section">
-                <h2>Preferred qualifications</h2>
+                <h2>{tx("job.preferred")}</h2>
                 <ul className="job-list job-list-preferred">
                   {job.preferredQualifications.map((q, i) => (
                     <li key={i}>
@@ -793,7 +847,7 @@ export function JobPage() {
 
               {/* Skills */}
               <section className="job-section">
-                <h2>Key skills</h2>
+                <h2>{tx("job.skills")}</h2>
                 <div className="job-skills-grid">
                   {job.skills.map((s) => (
                     <span key={s} className="job-skill-tag">
@@ -805,7 +859,7 @@ export function JobPage() {
 
               {/* Software & Tools */}
               <section className="job-section">
-                <h2>Software & tools</h2>
+                <h2>{tx("job.tools")}</h2>
                 <div className="job-skills-grid">
                   {job.softwareTools.map((t) => (
                     <span key={t} className="job-skill-tag job-skill-tool">
@@ -817,7 +871,7 @@ export function JobPage() {
 
               {/* Benefits */}
               <section className="job-section">
-                <h2>What we offer</h2>
+                <h2>{tx("job.offers")}</h2>
                 <ul className="job-list">
                   {job.benefits.map((b, i) => (
                     <li key={i}>
@@ -830,13 +884,13 @@ export function JobPage() {
 
               {/* Working Hours */}
               <section className="job-section">
-                <h2>Working hours</h2>
+                <h2>{tx("job.hours")}</h2>
                 <p>{job.workingHours}</p>
               </section>
 
               {/* Employment & Compensation */}
               <section className="job-section">
-                <h2>Employment details</h2>
+                <h2>{tx("job.details")}</h2>
                 <div className="job-details-grid">
                   <div className="job-detail-item">
                     <span>Employment type</span>
@@ -863,7 +917,7 @@ export function JobPage() {
 
               {/* Hiring Process */}
               <section className="job-section">
-                <h2>Our hiring process</h2>
+                <h2>{tx("job.process")}</h2>
                 <div className="hiring-steps">
                   {job.hiringProcess.map((step, i) => (
                     <div key={i} className="hiring-step">
@@ -880,7 +934,7 @@ export function JobPage() {
                   className="job-section"
                   aria-labelledby="related-jobs-heading"
                 >
-                  <h2 id="related-jobs-heading">Related roles</h2>
+                  <h2 id="related-jobs-heading">{tx("job.related")}</h2>
                   <ul className="job-list">
                     {relatedJobs.map((relatedJob) => (
                       <li key={relatedJob.slug}>
@@ -895,7 +949,7 @@ export function JobPage() {
 
               {/* Equal Opportunity */}
               <section className="job-section job-section-eoe">
-                <h2>Equal opportunity</h2>
+                <h2>{tx("job.equal")}</h2>
                 <p>
                   SwiftJob is a hiring platform, not the employer for every
                   role listed here. We support equal opportunity in the
@@ -1481,6 +1535,16 @@ export function JobPage() {
           </div>
         </div>
       </div>
+      <div className="sj-sticky-mobile-cta">
+        <a
+          href="#apply"
+          className="button button-mint"
+          onClick={scrollToForm}
+          style={{ flex: 1, justifyContent: "center" }}
+        >
+          {tx("job.applyNow")} <ArrowUpRight size={17} />
+        </a>
+      </div>
     </SiteLayout>
   );
 
@@ -1490,7 +1554,16 @@ export function JobPage() {
       "application/msword",
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ];
-    if (!allowed.includes(file.type)) {
+    const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+    const typeByExt: Record<string, string> = {
+      pdf: "application/pdf",
+      doc: "application/msword",
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    };
+    const mimeOk = allowed.includes(file.type);
+    const extOk =
+      ext in typeByExt && (!file.type || typeByExt[ext] === file.type);
+    if (!extOk || (file.type ? !mimeOk : false)) {
       setErrors((prev) => ({
         ...prev,
         resume: "Only PDF, DOC, and DOCX files are accepted.",

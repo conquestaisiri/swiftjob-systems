@@ -7,8 +7,9 @@ import { useEffect, useRef, useState } from "react";
  * endpoints whenever TURNSTILE_SECRET_KEY is set. This module renders the
  * widget client-side when a site key is configured (VITE_TURNSTILE_SITE_KEY)
  * and exposes the resulting token for the request body. When no site key is
- * set, the widget is skipped and `enabled` is false — matching the API's
- * fail-open behaviour when no secret is configured.
+ * set, the widget is skipped and `enabled` is false — matching the API,
+ * which fails closed whenever a secret is configured (and in production or
+ * unset environments).
  */
 
 export const TURNSTILE_SITE_KEY =
@@ -47,6 +48,11 @@ function loadTurnstileScript(): Promise<void> {
     script.onload = () => {
       if (window.turnstile) resolve();
     };
+    // Never leave callers hanging on a blocked script: resolve anyway so
+    // the widget simply never renders and the `failed` state can surface
+    // instead of a permanently disabled submit button.
+    script.onerror = () => resolve();
+    window.setTimeout(() => resolve(), 10000);
     document.head.appendChild(script);
   });
   return scriptPromise;
@@ -57,6 +63,8 @@ export interface TurnstileState {
   enabled: boolean;
   /** The verification token, or null while not solved. */
   token: string | null;
+  /** True when the widget script could not load (blocked network/adblock). */
+  failed: boolean;
   /** Attach to a div where the widget should render. */
   ref: React.RefObject<HTMLDivElement | null>;
   /** Reset the widget (e.g. after a failed submit). */
@@ -65,6 +73,7 @@ export interface TurnstileState {
 
 export function useTurnstile(): TurnstileState {
   const [token, setToken] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
   const widgetId = useRef<string | null>(null);
 
@@ -73,7 +82,11 @@ export function useTurnstile(): TurnstileState {
     let disposed = false;
 
     loadTurnstileScript().then(() => {
-      if (disposed || !ref.current || !window.turnstile) return;
+      if (disposed) return;
+      if (!ref.current || !window.turnstile) {
+        setFailed(true);
+        return;
+      }
       widgetId.current = window.turnstile.render(ref.current, {
         sitekey: TURNSTILE_SITE_KEY,
         theme: "light",
@@ -108,5 +121,5 @@ export function useTurnstile(): TurnstileState {
     }
   };
 
-  return { enabled: Boolean(TURNSTILE_SITE_KEY), token, ref, reset };
+  return { enabled: Boolean(TURNSTILE_SITE_KEY), token, ref, reset, failed };
 }

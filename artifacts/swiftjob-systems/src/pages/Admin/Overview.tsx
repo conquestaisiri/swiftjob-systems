@@ -45,32 +45,37 @@ export function Overview() {
   const [error, setError] = useState("");
   const [stats, setStats] = useState<NonNullable<StatsResponse["stats"]>>({});
   const [sendStatus, setSendStatus] = useState<SendStatus | null>(null);
+  const [sendFailed, setSendFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
     const load = async () => {
       setLoading(true);
       setError("");
-      try {
-        const [statsRes, sendRes] = await Promise.all([
-          adminFetch("/api/admin/stats"),
-          adminFetch("/api/admin/referrals/status"),
-        ]);
-        const [statsData, sendData] = await Promise.all([
-          statsRes.json(),
-          sendRes.json(),
-        ]);
-        if (!active) return;
-        setStats(statsData.stats ?? {});
-        setSendStatus(sendData.status ?? null);
-      } catch (err) {
-        if (active)
+      const [statsResult, sendResult] = await Promise.allSettled([
+        adminFetch("/api/admin/stats"),
+        adminFetch("/api/admin/referrals/status"),
+      ]);
+      if (active) {
+        if (statsResult.status === "fulfilled") {
+          const statsData = await statsResult.value.json().catch(() => null);
+          setStats(statsData?.stats ?? {});
+        } else {
+          const err = statsResult.reason;
           setError(
             err instanceof Error ? err.message : "Failed to load overview",
           );
-      } finally {
-        if (active) setLoading(false);
+        }
+        if (sendResult.status === "fulfilled") {
+          const sendData = await sendResult.value.json().catch(() => null);
+          setSendStatus(sendData?.status ?? null);
+        } else {
+          // Email-limit card degrades on its own; stats still render.
+          setSendStatus(null);
+          setSendFailed(true);
+        }
       }
+      if (active) setLoading(false);
     };
     load();
     return () => {
@@ -89,10 +94,13 @@ export function Overview() {
 
   if (error) {
     return (
-      <div className="admin-alert">
-        <AlertCircle size={18} />
-        <span>{error}</span>
-      </div>
+      <>
+        <div className="admin-alert">
+          <AlertCircle size={18} />
+          <span>{error}</span>
+        </div>
+        <AnalyticsInsights />
+      </>
     );
   }
 
@@ -131,7 +139,11 @@ export function Overview() {
               ? `${sendStatus.remaining} / ${sendStatus.dailyLimit}`
               : "—"}
           </div>
-          <div className="overview-card-sub">referral emails left today</div>
+          <div className="overview-card-sub">
+            {sendFailed
+              ? "status unavailable right now"
+              : "referral emails left today"}
+          </div>
           <div className="overview-progress-track">
             <div
               className="overview-progress-bar"
@@ -197,7 +209,7 @@ export function Overview() {
                 </tr>
               </thead>
               <tbody>
-                {recent.slice(0, 8).map((app) => (
+                {recent.slice(0, 10).map((app) => (
                   <tr key={app.id}>
                     <td>
                       <div className="candidate-info">
@@ -244,21 +256,21 @@ export function Overview() {
         (byStatus.Shortlisted ?? 0) > 0 ? (
           <div className="overview-quick-row">
             {(byStatus.New ?? 0) > 0 && (
-              <Link href="/admin/applications" className="overview-quick-link">
+              <Link href="/admin/applications?status=New" className="overview-quick-link">
                 <ClipboardList size={16} />
                 {byStatus.New} new application{(byStatus.New ?? 0) === 1 ? "" : "s"} to review
               </Link>
             )}
             {(byStatus.Reviewing ?? 0) > 0 && (
-              <Link href="/admin/applications" className="overview-quick-link">
+              <Link href="/admin/applications?status=Reviewing" className="overview-quick-link">
                 <AlertCircle size={16} />
-                {byStatus.Reviewing} in review
+                {byStatus.Reviewing} application{(byStatus.Reviewing ?? 0) === 1 ? "" : "s"} in review
               </Link>
             )}
             {(byStatus.Shortlisted ?? 0) > 0 && (
-              <Link href="/admin/applications" className="overview-quick-link">
+              <Link href="/admin/applications?status=Shortlisted" className="overview-quick-link">
                 <Check size={16} />
-                {byStatus.Shortlisted} shortlisted — assessments unlocked
+                {byStatus.Shortlisted} shortlisted
               </Link>
             )}
           </div>

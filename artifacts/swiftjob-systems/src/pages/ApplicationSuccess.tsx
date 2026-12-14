@@ -128,19 +128,37 @@ export function ApplicationSuccess() {
               strokeWidth={1.4}
               className="success-check"
             />
-            <h1 className="success-h1">Application received</h1>
-            <p className="success-sub">
-              Thank you{applicantName ? <>, <strong>{applicantName}</strong></> : ""} — your application for <strong>{position}</strong> has
-              been securely received. Our recruitment team will review your
-              submission and email you when there is an update. You can secure
-              your candidate portal and complete the technical check there;
-              any role assessment is unlocked only if the team advances your
-              application.
-            </p>
-            <div className="success-ref-pill">
-              <span className="ref-label-sm">Reference</span>
-              <code className="ref-code-sm">{displayRef}</code>
-            </div>
+            {!applicationId && !email ? (
+              <>
+                <h1 className="success-h1">No application referenced</h1>
+                <p className="success-sub">
+                  This page shows a confirmation for a specific application, but
+                  no application was referenced in the link you opened. If you
+                  just applied, check your email for your confirmation and sign
+                  in to your candidate portal to track it.
+                </p>
+                <p>
+                  <Link href="/careers" className="button button-blue">Browse jobs</Link>{" "}
+                  <Link href="/login" className="button button-outline">Sign in</Link>
+                </p>
+              </>
+            ) : (
+              <>
+                <h1 className="success-h1">Application received</h1>
+                <p className="success-sub">
+                  Thank you{applicantName ? <>, <strong>{applicantName}</strong></> : ""} — your application for <strong>{position}</strong> has
+                  been securely received. Our recruitment team will review your
+                  submission and email you when there is an update. You can secure
+                  your candidate portal and complete the technical check there;
+                  any role assessment is unlocked only if the team advances your
+                  application.
+                </p>
+                <div className="success-ref-pill">
+                  <span className="ref-label-sm">Reference</span>
+                  <code className="ref-code-sm">{displayRef}</code>
+                </div>
+              </>
+            )}
           </div>
         </div>
 

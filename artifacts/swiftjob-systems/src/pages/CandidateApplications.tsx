@@ -22,6 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { CandidateLayout } from "@/components/CandidateLayout";
+import { revokeCandidateSession } from "@/lib/candidateAuth";
 import { format } from "date-fns";
 import { parseDateOnly } from "@/lib/utils";
 import { analyzeDevice, deviceMeta } from "@/lib/deviceGuard";
@@ -261,19 +262,13 @@ export function CandidateApplications() {
   const handleLogout = async () => {
     if (signingOut) return;
     setSigningOut(true);
-    try {
-      const response = await fetch(`${API_BASE}/api/auth/logout`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-        credentials: "include",
-      });
-      if (!response.ok) throw new Error("Could not sign out. Please try again.");
-      localStorage.removeItem("candidate_token");
-      window.location.href = "/login";
-    } catch {
+    const ok = await revokeCandidateSession(token);
+    if (!ok) {
       setError("Could not sign out. Please check your connection and try again.");
       setSigningOut(false);
+      return;
     }
+    window.location.href = "/login";
   };
 
   const handleDownloadResume = async (application: Application) => {
@@ -322,8 +317,9 @@ export function CandidateApplications() {
                 {applications[0]?.fullName
                   ? `, ${applications[0].fullName.split(/\s+/)[0]}`
                   : ""}
-                . You have {countLabel}. Tap an application to see its full
-                details and your next steps.
+                {!loading && !error
+                  ? `. You have ${countLabel}. Tap an application to see its full details and your next steps.`
+                  : "."}
               </p>
             </div>
 
@@ -341,7 +337,7 @@ export function CandidateApplications() {
                 <Loader2 size={32} className="animate-spin" />
                 <p>Loading your applications...</p>
               </div>
-            ) : applications.length === 0 ? (
+            ) : applications.length === 0 && !error ? (
               <div className="candidate-empty">
                 <FileText size={48} />
                 <h3>No applications yet</h3>
@@ -580,7 +576,7 @@ function NextStepPanel({
     );
   }
 
-  if (workflow.assessmentUnlocked && !workflow.assessmentCompleted) {
+  if (workflow.assessmentRequired && workflow.assessmentUnlocked && !workflow.assessmentCompleted) {
     return (
       <>
       <div className="next-step-panel">

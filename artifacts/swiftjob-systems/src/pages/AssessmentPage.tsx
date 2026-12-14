@@ -83,7 +83,9 @@ export function AssessmentPage() {
   const draftSaveTimerRef = useRef<number | null>(null);
   const pendingDraftSaveRef = useRef<DraftSave | null>(null);
   const draftSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const draftRetryRef = useRef(0);
   const [submitError, setSubmitError] = useState("");
+  const [draftSaveError, setDraftSaveError] = useState(false);
   const [result, setResult] = useState<{
     score: number;
     maxScore: number;
@@ -121,11 +123,48 @@ export function AssessmentPage() {
           if (json.draft?.systemCheck) {
             precheckRef.current = json.draft.systemCheck as PreCheckResult;
           }
+          // Typing collected before shortlisting may exist only in this
+          // browser (the draft POST is rejected until Shortlisted); restore
+          // it so it is included at submit.
+          if (
+            !(precheckRef.current as { typing?: unknown } | null)?.typing
+          ) {
+            try {
+              const rawPrecheck = sessionStorage.getItem(
+                `swiftjob_precheck_${applicationId}`,
+              );
+              if (rawPrecheck) {
+                const saved = JSON.parse(rawPrecheck) as Record<
+                  string,
+                  unknown
+                >;
+                if (
+                  saved.typing &&
+                  typeof saved.typing === "object" &&
+                  !Array.isArray(saved.typing)
+                ) {
+                  precheckRef.current = {
+                    ...(precheckRef.current ?? {}),
+                    typing: saved.typing,
+                  } as PreCheckResult;
+                }
+              }
+            } catch {
+              // Ignore corrupt storage.
+            }
+          }
           if (json.techCheck?.status !== "completed") {
             setStep("intro");
           } else if (json.status === "completed" && json.result) {
             // A result the server returned wins over locked. The server
             // still decides availability and whether a result is sent.
+            try {
+              sessionStorage.removeItem(
+                `swiftjob_assessment_${applicationId}`,
+              );
+            } catch {
+              // Non-critical.
+            }
             setResult(json.result);
             setStep("done");
           } else if (json.assessmentRequired && !json.assessmentAvailable) {
@@ -163,7 +202,7 @@ export function AssessmentPage() {
       .catch(() => undefined)
       .then(async () => {
         try {
-          await fetch(
+          const res = await fetch(
             `${API_BASE}/api/assessments/${encodeURIComponent(applicationId)}/draft`,
             {
               method: "POST",
@@ -177,8 +216,27 @@ export function AssessmentPage() {
               }),
             },
           );
+          if (!res.ok) throw new Error(`Draft save failed (${res.status})`);
+          draftRetryRef.current = 0;
+          setDraftSaveError(false);
         } catch {
-          // The local session draft remains available if the network is down.
+          // Keep the draft queued with bounded retries instead of dropping
+          // it silently; the session copy remains as a second safety net.
+          if (draftRetryRef.current < 3) {
+            draftRetryRef.current += 1;
+            pendingDraftSaveRef.current = draft;
+            if (draftSaveTimerRef.current !== null) {
+              window.clearTimeout(draftSaveTimerRef.current);
+            }
+            draftSaveTimerRef.current = window.setTimeout(() => {
+              draftSaveTimerRef.current = null;
+              const pending = pendingDraftSaveRef.current;
+              pendingDraftSaveRef.current = null;
+              if (pending) void enqueueDraftSave(pending);
+            }, 2000);
+          } else {
+            setDraftSaveError(true);
+          }
         }
       });
     return draftSaveQueueRef.current;
@@ -216,12 +274,50 @@ export function AssessmentPage() {
     await draftSaveQueueRef.current;
   };
 
+  // Flush a pending debounced draft on pagehide/hide so a refresh inside
+  // the 450ms debounce window cannot revert to an older server draft.
+  useEffect(() => {
+    const flush = () => {
+      const pending = pendingDraftSaveRef.current;
+      if (!pending || !payload || !referenceCode) return;
+      pendingDraftSaveRef.current = null;
+      if (draftSaveTimerRef.current !== null) {
+        window.clearTimeout(draftSaveTimerRef.current);
+        draftSaveTimerRef.current = null;
+      }
+      void fetch(
+        `${API_BASE}/api/assessments/${encodeURIComponent(applicationId)}/draft`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email,
+            referenceCode,
+            jobSlug: payload.jobSlug,
+            systemCheck: pending.systemCheck,
+            responses: { mcq: pending.answers, scenario: pending.scenario },
+          }),
+          keepalive: true,
+        },
+      ).catch(() => undefined);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [payload, referenceCode, email, applicationId]);
+
   const saveProgress = (next: Record<string, number | undefined>, nextScenario = scenario) => {
     setAnswers(next);
     try {
       sessionStorage.setItem(
         `swiftjob_assessment_${applicationId}`,
-        JSON.stringify({ mcq: next, scenario: nextScenario }),
+        JSON.stringify({ mcq: next, scenario: nextScenario, savedAt: Date.now() }),
       );
     } catch {
       // Non-critical.
@@ -245,14 +341,23 @@ export function AssessmentPage() {
       const raw = sessionStorage.getItem(
         `swiftjob_assessment_${applicationId}`,
       );
-      if (raw && !payload.draft) {
+      if (raw) {
         const parsed = JSON.parse(raw) as Record<string, unknown>;
-        stored = parsed.mcq
-          ? {
-              mcq: parsed.mcq as Record<string, number | undefined>,
-              scenario: typeof parsed.scenario === "string" ? parsed.scenario : "",
-            }
-          : { mcq: parsed as Record<string, number | undefined>, scenario: "" };
+        const sessionAt =
+          typeof parsed.savedAt === "number" ? parsed.savedAt : 0;
+        const serverAt = payload.draft?.updatedAt
+          ? new Date(payload.draft.updatedAt).getTime()
+          : 0;
+        // Prefer whichever copy is newer; legacy session copies without a
+        // timestamp still win when there is no server draft at all.
+        if (!payload.draft || sessionAt > serverAt) {
+          stored = parsed.mcq
+            ? {
+                mcq: parsed.mcq as Record<string, number | undefined>,
+                scenario: typeof parsed.scenario === "string" ? parsed.scenario : "",
+              }
+            : { mcq: parsed as Record<string, number | undefined>, scenario: "" };
+        }
       }
     } catch {
       // Ignore corrupt storage.
@@ -299,6 +404,24 @@ export function AssessmentPage() {
       );
       const json = await res.json();
       if (!res.ok) {
+        if (json.code === "assessment_completed") {
+          // Race loser: another tab/session submitted first. Show the
+          // stored result instead of stranding the candidate on the quiz.
+          try {
+            sessionStorage.removeItem(
+              `swiftjob_assessment_${applicationId}`,
+            );
+          } catch {
+            // Non-critical.
+          }
+          setResult({
+            score: json.score ?? 0,
+            maxScore: json.maxScore ?? 0,
+            completedAt: json.completedAt ?? "",
+          });
+          setStep("done");
+          return;
+        }
         if (json.code === "assessment_locked") {
           setPayload((current) => current
             ? { ...current, assessmentAvailable: false, needsAssessment: false, status: "locked" }
@@ -321,6 +444,11 @@ export function AssessmentPage() {
         maxScore: json.maxScore,
         completedAt: json.completedAt,
       });
+      try {
+        sessionStorage.removeItem(`swiftjob_assessment_${applicationId}`);
+      } catch {
+        // Non-critical.
+      }
       setStep("done");
     } catch {
       setSubmitError(
@@ -507,6 +635,14 @@ export function AssessmentPage() {
             techCheckStatus={payload.techCheck.status}
             onComplete={(result) => {
               precheckRef.current = result;
+              try {
+                sessionStorage.setItem(
+                  `swiftjob_precheck_${applicationId}`,
+                  JSON.stringify(result),
+                );
+              } catch {
+                // Non-critical: the result still submits with the assessment.
+              }
               void enqueueDraftSave({ answers, scenario, systemCheck: result });
               setPayload((current) =>
                 current
@@ -795,6 +931,13 @@ export function AssessmentPage() {
 
           {submitError && (
             <div className="assessment-submit-error">{submitError}</div>
+          )}
+
+          {draftSaveError && (
+            <div className="assessment-submit-error" role="status">
+              Your progress could not be saved just now — your answers are
+              kept on this device and will retry automatically.
+            </div>
           )}
 
           <div className="assessment-actions">

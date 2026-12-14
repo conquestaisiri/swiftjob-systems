@@ -30,7 +30,11 @@ export function AdminLogin() {
       return;
     }
     if (turnstile.enabled && !turnstile.token) {
-      setError("Please complete the security check first.");
+      setError(
+        turnstile.failed
+          ? "The security check could not load. Check your connection, disable blockers for this page, and reload."
+          : "Please complete the security check first.",
+      );
       return;
     }
     setLoading(true);
@@ -165,6 +169,12 @@ export function AdminLogin() {
             {turnstile.enabled && (
               <div className="turnstile-row">
                 <div ref={turnstile.ref} className="turnstile-widget" />
+                {turnstile.failed && (
+                  <p role="status" className="text-sm text-slate-600">
+                    The security check could not load. Check your connection
+                    or disable blockers for this page, then reload.
+                  </p>
+                )}
               </div>
             )}
             <button

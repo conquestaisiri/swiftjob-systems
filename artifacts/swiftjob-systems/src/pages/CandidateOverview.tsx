@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ArrowRight, Briefcase, ClipboardCheck, Loader2 } from "lucide-react";
 import { CandidateLayout } from "@/components/CandidateLayout";
+import { revokeCandidateSession } from "@/lib/candidateAuth";
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
 
@@ -13,6 +14,8 @@ interface OverviewApplication {
   referenceCode: string;
   jobSlug?: string | null;
   createdAt: string;
+  meetLink?: string | null;
+  nextStep?: { roomLink?: string; backgroundUrl?: string; delaySeconds?: number } | null;
   techCheck?: { required: boolean; status: string } | null;
   assessment?: {
     required?: boolean;
@@ -37,6 +40,9 @@ interface OverviewProfile {
 }
 
 function needsAction(app: OverviewApplication): boolean {
+  // Decision-first, mirroring the applications detail panel: a decided
+  // application never prompts for checks the backend blocks.
+  if (app.status === "Rejected" || app.status === "Hired") return false;
   if (app.techCheck?.required && app.techCheck.status !== "completed") return true;
   if (
     app.assessment?.required &&
@@ -45,6 +51,7 @@ function needsAction(app: OverviewApplication): boolean {
   ) {
     return true;
   }
+  if (app.status === "Shortlisted" && (app.meetLink || app.nextStep?.roomLink)) return true;
   return false;
 }
 
@@ -75,6 +82,10 @@ export function CandidateOverviewPage() {
           window.location.href = "/login";
           return;
         }
+        if (!appsRes.ok) {
+          if (!cancelled) setError("We could not load your overview. Please try again.");
+          return;
+        }
         const appsData = await appsRes.json();
         const profileData = profileRes.ok ? await profileRes.json() : null;
         if (!cancelled) {
@@ -93,13 +104,11 @@ export function CandidateOverviewPage() {
   }, [token]);
 
   const signOut = async () => {
-    if (token) {
-      await fetch(`${API_BASE}/api/auth/logout`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => undefined);
+    const ok = await revokeCandidateSession(token);
+    if (!ok) {
+      setError("Could not sign out at the server. Your session is still active — please try again.");
+      return;
     }
-    localStorage.removeItem("candidate_token");
     setToken(null);
     window.location.href = "/login";
   };

@@ -48,6 +48,13 @@ export class TechCheckNotAvailableError extends Error {
   }
 }
 
+export class TechCheckAlreadyCompletedError extends Error {
+  constructor() {
+    super("A technical check has already been completed for this application.");
+    this.name = "TechCheckAlreadyCompletedError";
+  }
+}
+
 // Terminal application statuses: no new tech-check token may be minted for
 // them, whoever holds the email/reference pair.
 const TECH_CHECK_BLOCKED_APPLICATION_STATUSES = new Set([
@@ -162,6 +169,19 @@ export const techCheckService = {
     ) {
       throw new TechCheckNotAvailableError();
     }
+    // A completed report is final: never mint a token that a direct API
+    // call could use to overwrite it.
+    const completed = await sql(
+      `SELECT used_at, report FROM tech_check_tokens
+       WHERE application_id = $1 AND used_at IS NOT NULL
+       ORDER BY created_at DESC`,
+      [applicationId],
+    );
+    if (
+      completed.some((row) => isUsableTechCheckReport(row.report))
+    ) {
+      throw new TechCheckAlreadyCompletedError();
+    }
     const active = await sql(
       `SELECT expires_at FROM tech_check_tokens
        WHERE application_id = $1 AND used_at IS NULL
@@ -197,6 +217,22 @@ export const techCheckService = {
     if (!/^[a-f0-9]{48}$/i.test(token)) return null;
     const { DATABASE_URL } = getEnv();
     const sql = neon(DATABASE_URL);
+    const tokenRows = await sql(
+      `SELECT application_id FROM tech_check_tokens WHERE token_hash = $1 LIMIT 1`,
+      [await hashToken(token)],
+    );
+    if (!tokenRows || tokenRows.length === 0) return null;
+    const statusRows = await sql(
+      `SELECT status FROM applications WHERE id = $1 LIMIT 1`,
+      [String(tokenRows[0].application_id)],
+    );
+    if (
+      !statusRows ||
+      statusRows.length === 0 ||
+      TECH_CHECK_BLOCKED_APPLICATION_STATUSES.has(String(statusRows[0].status))
+    ) {
+      return null;
+    }
     const rows = await sql(
       `UPDATE tech_check_tokens
        SET report = CASE
@@ -264,6 +300,22 @@ export const techCheckService = {
     }
     const { DATABASE_URL } = getEnv();
     const sql = neon(DATABASE_URL);
+    const tokenRows = await sql(
+      `SELECT application_id FROM tech_check_tokens WHERE token_hash = $1 LIMIT 1`,
+      [await hashToken(token)],
+    );
+    if (!tokenRows || tokenRows.length === 0) return null;
+    const statusRows = await sql(
+      `SELECT status FROM applications WHERE id = $1 LIMIT 1`,
+      [String(tokenRows[0].application_id)],
+    );
+    if (
+      !statusRows ||
+      statusRows.length === 0 ||
+      TECH_CHECK_BLOCKED_APPLICATION_STATUSES.has(String(statusRows[0].status))
+    ) {
+      return null;
+    }
     const result = await sql(
       `UPDATE tech_check_tokens
        SET used_at = now(),

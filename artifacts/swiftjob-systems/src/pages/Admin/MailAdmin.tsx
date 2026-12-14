@@ -17,6 +17,16 @@ import { parseMailRecipients } from "@/lib/mailRecipients";
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
 
+/** An active job past its expiresAt is not an open destination (EOD expiry). */
+function isExpiredJob(expiresAt?: string | null): boolean {
+  if (!expiresAt) return false;
+  const raw = /^\d{4}-\d{2}-\d{2}$/.test(expiresAt)
+    ? `${expiresAt}T23:59:59.999Z`
+    : expiresAt;
+  const t = new Date(raw).getTime();
+  return Number.isFinite(t) && t <= Date.now();
+}
+
 interface PickItem {
   id: string;
   name: string;
@@ -144,7 +154,9 @@ export function MailAdmin({ token }: { token: string }) {
       .then((data) => {
         if (!cancelled && data) {
           setAvailableJobs(
-            (data.jobs ?? []).filter((job) => job.isActive !== false),
+            (data.jobs ?? []).filter(
+              (job) => job.isActive !== false && !isExpiredJob(job.expiresAt),
+            ),
           );
         }
       })

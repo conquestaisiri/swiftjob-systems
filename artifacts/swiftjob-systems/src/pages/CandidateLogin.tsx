@@ -38,7 +38,11 @@ export function CandidateLogin() {
       return;
     }
     if (turnstile.enabled && !turnstile.token) {
-      setMessage("Please complete the security check first.");
+      setMessage(
+        turnstile.failed
+          ? "The security check could not load. Please use password sign-in below, or check your connection and try again."
+          : "Please complete the security check first.",
+      );
       setState("error");
       return;
     }
@@ -222,6 +226,12 @@ export function CandidateLogin() {
               {turnstile.enabled && (
                 <div className="turnstile-row">
                   <div ref={turnstile.ref} className="turnstile-widget" />
+                  {turnstile.failed && (
+                    <p className="auth-note" role="status">
+                      The security check could not load. You can sign in with
+                      your password below instead.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -230,7 +240,7 @@ export function CandidateLogin() {
                 className="button button-blue auth-submit"
                 disabled={
                   state === "submitting" ||
-                  (turnstile.enabled && !turnstile.token)
+                  (turnstile.enabled && !turnstile.token && !turnstile.failed)
                 }
               >
                 {state === "submitting" ? (

@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, Copy, Link2, Loader2, Plus, Trash2, UserRound, WalletCards } from "lucide-react";
 import { CandidateLayout } from "@/components/CandidateLayout";
+import { candidateEmailFromToken, revokeCandidateSession } from "@/lib/candidateAuth";
 
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? "";
 
 type LinkRow = { code: string; jobSlug: string | null; jobTitle: string; rewardCents: number | null; rewardRangeCents?: { min: number; max: number }; url: string };
 type ReferralRow = { id: string; referredEmail: string | null; jobSlug: string | null; status: string; rewardCents: number; payoutStatus: string; createdAt: string };
 
-function money(cents: number) { return `$${Math.round(cents / 100)}`; }
+function money(cents: number) { const v = cents / 100; return `$${Number.isInteger(v) ? v : v.toFixed(2)}`; }
 function rewardLabel(row: LinkRow) {
   if (typeof row.rewardCents === "number") return money(row.rewardCents);
   const min = row.rewardRangeCents?.min ?? 4000;
@@ -70,7 +71,7 @@ export function CandidateReferrals() {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({ error: "" }));
       if (!res.ok) throw new Error(data.error || "Could not revoke link");
       setLinks((current) => current.filter((item) => item.code !== row.code));
     } catch (err) {
@@ -78,16 +79,16 @@ export function CandidateReferrals() {
     }
   };
 
-  const logout = async () => { await fetch(`${API_BASE}/api/auth/logout`, { method: "POST", headers: { Authorization: `Bearer ${token}` } }).catch(() => {}); localStorage.removeItem("candidate_token"); setToken(null); window.location.href = "/login"; };
+  const logout = async () => { const ok = await revokeCandidateSession(token); if (!ok) { setError("Could not sign out at the server. Your session is still active - please try again."); return; } setToken(null); window.location.href = "/login"; };
 
   if (!token) return null;
-  return <CandidateLayout active="referrals" onSignOut={logout}><div className="container">
+  return <CandidateLayout active="referrals" email={candidateEmailFromToken(token) ?? undefined} onSignOut={logout}><div className="container">
         <div className="candidate-header-bar"><div><h1 className="candidate-title">Referrals</h1><p className="candidate-subtitle">Share a role with someone you trust. Each role shows its own reward, from $40 to $100.</p></div><Link href="/candidate/applications" className="button button-outline"><ArrowLeft size={15} /> Applications</Link></div>
         {error && <div className="candidate-alert" role="alert">{error}</div>}
         {loading ? <div className="candidate-loading"><Loader2 size={32} className="animate-spin" /><p>Loading your referral dashboard…</p></div> : <>
           <div className="candidate-stats-grid"><div className="candidate-stat-card"><Link2 size={19} /><strong>{totals.total}</strong><span>Total referrals</span></div><div className="candidate-stat-card"><UserRound size={19} /><strong>{totals.hired}</strong><span>Verified hires</span></div><div className="candidate-stat-card"><WalletCards size={19} /><strong>{money(totals.pendingCents)}</strong><span>Pending rewards</span></div><div className="candidate-stat-card"><WalletCards size={19} /><strong>{money(totals.paidCents)}</strong><span>Paid rewards</span></div></div>
           <section className="candidate-panel"><div className="candidate-panel-heading"><div><h2>Share a referral link</h2><p>Create a link for one role or for any open position.</p></div><div className="candidate-referral-create"><select aria-label="Role for referral link" value={jobSlug} onChange={(e) => setJobSlug(e.target.value)}><option value="">Any open position</option>{jobs.map((job) => <option key={job.slug} value={job.slug}>{job.title}</option>)}</select><button className="button button-blue" onClick={createLink} disabled={saving}><Plus size={16} /> {saving ? "Creating…" : "Create link"}</button></div></div>
-            <div className="candidate-link-list">{links.map((row) => <div className="candidate-link-row" key={row.code}><div><strong>{row.jobTitle}</strong><span>Reward: {rewardLabel(row)}</span><code>{row.url}</code></div><div className="candidate-link-actions"><button className="button button-outline button-sm" onClick={() => copy(row)}><Copy size={14} /> {copied === row.code ? "Copied" : "Copy link"}</button><button className="button button-outline button-sm candidate-link-revoke" onClick={() => revoke(row)}><Trash2 size={14} /> Revoke</button></div></div>)}</div>
+            <div className="candidate-link-list">{links.length === 0 && <p className="candidate-panel-empty">No referral links yet. Create your first link above.</p>}{links.map((row) => <div className="candidate-link-row" key={row.code}><div><strong>{row.jobTitle}</strong><span>Reward: {rewardLabel(row)}</span><code>{row.url}</code></div><div className="candidate-link-actions"><button className="button button-outline button-sm" onClick={() => copy(row)}><Copy size={14} /> {copied === row.code ? "Copied" : "Copy link"}</button><button className="button button-outline button-sm candidate-link-revoke" onClick={() => revoke(row)}><Trash2 size={14} /> Revoke</button></div></div>)}</div>
           </section>
           <section className="candidate-panel"><div className="candidate-panel-heading"><div><h2>Referral activity</h2><p>Rewards remain pending until SwiftJob verifies the hire.</p></div></div>{referrals.length === 0 ? <p className="candidate-panel-empty">No one has applied through your links yet.</p> : <div className="candidate-referral-table"><div className="candidate-referral-table-head"><span>Candidate</span><span>Role</span><span>Status</span><span>Reward</span></div>{referrals.map((row) => <div className="candidate-referral-table-row" key={row.id}><span>{row.referredEmail || "Candidate"}</span><span>{row.jobSlug || "Open position"}</span><span className="status-badge status-live">{row.status}</span><span>{money(row.rewardCents)} · {row.payoutStatus}</span></div>)}</div>}</section>
         </>}

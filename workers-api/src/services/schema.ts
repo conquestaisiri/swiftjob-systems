@@ -70,6 +70,18 @@ const REQUIRED_COLUMNS = [
   ["analytics_events", "occurred_at"],
   ["analytics_events", "job_slug"],
   ["analytics_events", "actor_key"],
+  ["saved_jobs", "candidate_email"],
+  ["saved_jobs", "job_slug"],
+  ["saved_jobs", "title"],
+  ["saved_jobs", "created_at"],
+  ["saved_jobs", "updated_at"],
+  ["contacts", "city"],
+  ["contacts", "country"],
+  ["contacts", "source"],
+  ["contacts", "notes"],
+  ["contacts", "referred_by"],
+  ["contacts", "job_title"],
+  ["contacts", "meeting_url"],
 ] as const;
 
 let schemaPromise: Promise<void> | null = null;
@@ -94,7 +106,9 @@ async function verifySchema(): Promise<void> {
           OR (table_name = 'footprints' AND column_name = 'meta')
           OR (table_name = 'email_delivery_events' AND column_name IN ('provider_event_id', 'email_id', 'event_type', 'occurred_at'))
           OR (table_name = 'email_provider_suppressions' AND column_name IN ('email', 'reason', 'source_event_id'))
-          OR (table_name = 'analytics_events' AND column_name IN ('event_name', 'occurred_at', 'job_slug', 'actor_key')))`,
+          OR (table_name = 'analytics_events' AND column_name IN ('event_name', 'occurred_at', 'job_slug', 'actor_key'))
+          OR (table_name = 'saved_jobs' AND column_name IN ('candidate_email', 'job_slug', 'title', 'created_at', 'updated_at'))
+          OR (table_name = 'contacts' AND column_name IN ('city', 'country', 'source', 'notes', 'referred_by', 'job_title', 'meeting_url')))`,
     [Array.from(REQUIRED_TABLES)],
   );
   const foundTables = new Set(

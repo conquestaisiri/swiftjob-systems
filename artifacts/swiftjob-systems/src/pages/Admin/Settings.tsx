@@ -31,8 +31,6 @@ const NEXT_STEP_KEYS = [
   "readyBody",
   "openRoomLabel",
   "roomNote",
-  "employedSoFarDisplay",
-  "countriesDisplay",
 ] as const;
 
 const NEXT_STEP_FIELDS: {
@@ -81,18 +79,8 @@ const NEXT_STEP_FIELDS: {
   {
     key: "roomNote",
     label: "Room footnote",
-    hint: "Small note under the room link. Supports {hrEmail}.",
+    hint: "Small note under the room link (shown on the referral confirmation page).",
     textarea: true,
-  },
-  {
-    key: "employedSoFarDisplay",
-    label: '"People employed so far" number',
-    hint: 'Shown on the home page beside live system stats. Your claim to own — e.g. "212+". Leave blank to hide the card.',
-  },
-  {
-    key: "countriesDisplay",
-    label: '"Countries hired from" number',
-    hint: "Shown on the home page. Your claim to own — leave blank to fall back to the live count.",
   },
 ];
 
@@ -111,6 +99,7 @@ export function Settings() {
   const [savingLimit, setSavingLimit] = useState(false);
   const [content, setContent] = useState<Record<string, string>>({});
   const [savingContent, setSavingContent] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -130,6 +119,7 @@ export function Settings() {
         merged[key] = contentData.content?.[key] ?? "";
       }
       setContent(merged);
+      setLoaded(true);
       setLimitInput(
         sendData.status?.dailyLimit ? String(sendData.status.dailyLimit) : "",
       );
@@ -146,6 +136,7 @@ export function Settings() {
 
   const saveLimit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!loaded) return;
     setError("");
     const parsed = Number(limitInput);
     if (!Number.isFinite(parsed) || parsed < 1 || parsed > 100) {
@@ -177,6 +168,7 @@ export function Settings() {
 
   const saveContent = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!loaded) return;
     setError("");
     // The server silently clamps the wait to 5–300s — validate here so the
     // admin isn't shown a value the system will ignore.
@@ -236,6 +228,15 @@ export function Settings() {
         <div className="admin-alert">
           <AlertCircle size={18} />
           <span>{error}</span>
+          {!loaded && (
+            <button
+              type="button"
+              className="button button-outline button-sm"
+              onClick={load}
+            >
+              Retry
+            </button>
+          )}
         </div>
       )}
       {savedNotice && (
@@ -278,7 +279,7 @@ export function Settings() {
           />
           <button
             type="submit"
-            disabled={savingLimit}
+            disabled={savingLimit || !loaded}
             className="button button-sm button-blue"
           >
             {savingLimit ? (
@@ -297,18 +298,19 @@ export function Settings() {
           <h3 style={{ margin: 0 }}>Next step flow — global defaults</h3>
         </div>
         <p className="settings-hint">
-          The "wait for your room" screen shown to candidates and referral
-          leads. These defaults apply everywhere; rooms and wait times can still
-          be overridden per candidate from the Applications panel.
+          Room link and wait time are candidate-wide defaults. The
+          waiting/ready screen wording is used on the referral confirmation
+          page. Per-candidate overrides are set from the Applications panel.
         </p>
         <form onSubmit={saveContent} className="settings-form">
           {NEXT_STEP_FIELDS.map((field) => (
             <div key={field.key} className="settings-field">
-              <label className="block text-sm font-medium text-slate-700 mb-1">
+              <label htmlFor={`next-step-${field.key}`} className="block text-sm font-medium text-slate-700 mb-1">
                 {field.label}
               </label>
               {field.textarea ? (
                 <textarea
+                  id={`next-step-${field.key}`}
                   value={content[field.key] ?? ""}
                   onChange={(e) =>
                     setContent((prev) => ({
@@ -320,6 +322,7 @@ export function Settings() {
                 />
               ) : (
                 <input
+                  id={`next-step-${field.key}`}
                   type={field.key === "nextStepDelay" ? "number" : "text"}
                   min={field.key === "nextStepDelay" ? 5 : undefined}
                   max={field.key === "nextStepDelay" ? 300 : undefined}
@@ -339,7 +342,7 @@ export function Settings() {
           <div className="settings-save-row">
             <button
               type="submit"
-              disabled={savingContent}
+              disabled={savingContent || !loaded}
               className="button button-blue"
             >
               {savingContent ? (
