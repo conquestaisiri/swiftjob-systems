@@ -1,3 +1,6 @@
+<p align="center"><a href="https://github.com/conquestaisiri1"><img src="https://raw.githubusercontent.com/conquestaisiri1/.github/main/assets/voed-mark.webp" alt="VOED geometric mark" width="72"></a></p>
+<p align="center"><a href="https://github.com/conquestaisiri1">A project by VOED — Virtual Operating Ecosystem &amp; Distribution</a></p>
+
 # SwiftJob
 
 Candidate-first remote hiring platform. Candidates browse roles, apply, verify

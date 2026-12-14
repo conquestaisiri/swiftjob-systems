@@ -2,7 +2,7 @@
 // the Worker API. Kept in the Vite public dir so every build carries it into
 // dist/public and wrangler pages deploy picks it up as the Pages worker.
 const DEFAULT_API_ORIGIN =
-  "https://swiftjob-workers-api.conquestsammy5.workers.dev";
+  "https://swiftjob-workers-api.joyroland5278.workers.dev";
 const PUBLIC_ORIGIN = "https://swiftjob.online";
 
 function escapeAttribute(value) {
