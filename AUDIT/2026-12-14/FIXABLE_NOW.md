@@ -644,3 +644,79 @@ Frontend-only items unless noted; measured on local preview with
   (MailAdmin :495 already discloses the latter) — content/backend decisions.
 - Arabic webfont choice and the 10px type-size design pass — design decisions.
 - Full modal focus trap (vs the C9-13-03 floor) — interaction-pattern decision.
+
+## C9.02 — Careers + Job visual (appended 2026-12-14; detail in `C9_02_CAREERS_JOB.md`)
+
+Measured on local previews at 1440/768/390/320 (EN + AR). Overlaps already queued and
+*not* repeated: C9-13-02 (logical-property sweep for search icon/clear/chevrons),
+C9-13-13 (upload-remove target), C9-03-10 (sticky-bar spacer), C9_14 P4a (parallel
+related fetch), P5b (JobPage error split).
+
+- [ ] **C9-02-01 Mobile search row wrap.** `.careers-search-row` never wraps
+      (`index.css:1833-1841`): search measures **116px @390px, 54px @320px** (placeholder
+      invisible) once Filters+Saved-only pills (95+122px) take their share. Let the row
+      wrap ≤620px (search full-width first row, pills second) or shrink pills to
+      icon+label on one row. Re-test 320/390 EN+ES.
+- [ ] **C9-02-02 Open-filters sticky height.** Sticky bar with filters open is **399px
+      (47% of 390×844 viewport)** and stays pinned (`index.css:1825-1832`). Cap it:
+      `max-height:calc(100dvh - 64px); overflow-y:auto` on `.careers-controls-bar`
+      ≤900px (interim CSS-only; auto-collapse on scroll is the nicer pattern).
+- [ ] **C9-02-03 RTL hero collage.** `.careers-hero-people` is physically `right:`-anchored
+      (`index.css:7584-7591`) while RTL text right-aligns into it — Arabic hero title/intro
+      render *under* the photos (screenshot in report §1.1). Anchor the collage with
+      `inset-inline-end` and/or hide/shrink it under `[dir="rtl"]`; verify AR + HE.
+- [ ] **C9-02-04 Card Save pill logical side.** Absolute `right:24` wrapper
+      (`CareersPage.tsx:113-123`) collides with the RTL-start CTA text (measured overlap
+      100×17px). Switch to `inset-inline-end:24px` (extends C9-13-02 to this overlay).
+- [ ] **C9-02-05 Card CTA/arrow reveal.** `.job-card-cta`/`.job-card-arrow` are
+      opacity:0 until `:hover` only (`index.css:2063,2123`) — invisible on touch and
+      keyboard. Add `:focus-within` reveal + always-visible under `@media (hover:none)`.
+- [ ] **C9-02-06 Save pill edge + size.** Unsaved border `border-slate-300` = 1.48:1;
+      pill is 33px tall (`SavedJobsButton.tsx:102-108`). Darken unsaved border to
+      slate-500 (#64748b, 4.76:1) and add `min-height:44px` under `pointer:coarse`
+      (precedent `index.css:10449`). Same coarse floor for `.filters-toggle` (39px) and
+      padded hit area for `.search-clear` (~14px box, `index.css:1867-1878`).
+- [ ] **C9-02-07 Remote-tag contrast.** `.job-tag-remote` #0c8771 on its tint = **4.08:1**
+      at 10px (`index.css:2091-2095`) → #0a6e5c (5.66:1).
+- [ ] **C9-02-08 ≤900px sidebar burial.** Sidebar is `position:static` but last in DOM
+      (`index.css:3308-3314`, `JobPage.tsx:966-1014`): at 390px it lands at y≈3,680 as a
+      367px duplicate of the header. Interim CSS-only: hide `.job-sidebar` ≤900px
+      (header + sticky bar carry Apply; Posted date moves to header meta if wanted).
+- [ ] **C9-02-09 Unify sidebar CTA labels (existing keys).** Sidebar "Apply for this
+      role"/"All open positions" are hardcoded (`JobPage.tsx:1008,1010-1012`) while the
+      header uses `tx("job.applyNow")`/`tx("job.allPositions")` — same screen shows
+      two labels for one action. Reuse the header keys.
+- [ ] **C9-02-10 Sticky mobile bar vs form footer.** `.sj-sticky-mobile-cta` covers the
+      footer's last 71px at max scroll and offers "Apply now" while the submit button is
+      on screen (`JobPage.tsx:1538-1547`). Hide it when `#apply`/footer is in view
+      (IntersectionObserver) — CSS spacer half is C9-03-10.
+- [ ] **C9-02-11 Form-section inline padding.** `.application-form-section` has no
+      horizontal padding (`index.css:2467-2471`): kicker/H2/intro sit flush on the outer
+      border, inner card edges coincide (screenshots §2.4). Add `padding-inline:24px`
+      (40px ≥900px) to the section; header then aligns with the card's text column.
+- [ ] **C9-02-12 Related roles presentation.** Title-only 21px links, flush-left vs
+      icon-indented lists, async pop-in shifting the form ~168px (`JobPage.tsx:931-948`).
+      Render rows with comp/arrangement (data already on each `relatedJob`) and reserve
+      min-height/skeleton for the section (fetch timing itself = C9_14 P4a).
+- [ ] **C9-02-13 Hero stats + collage at small widths.** Stats wrap into uneven 2-line
+      columns with floating separators (`CareersPage.tsx:289-301`); collage is 345px in a
+      286px container @320 (third photo clipped, `index.css:7681-7690`). `flex-wrap:wrap`
+      + `align-items:baseline` on `.careers-hero-stats`; collage width
+      `min(460px,100%)` ≤560px.
+- [ ] **C9-02-14 FAQ track min.** `minmax(300px,1fr)` (`index.css:9630`) overflows its
+      286px container @320 (items 300px, 3px right edge). → `minmax(min(300px,100%),1fr)`.
+- [ ] **C9-02-15 JobPage loading shell.** Spinner-only state has no min-height — footer
+      sits ~380px below the nav on slow loads (`JobPage.tsx:467-485`). Add
+      `min-height:60vh` (or title/meta skeleton rows) to `.not-found-shell` usage here.
+- [ ] **C9-02-16 Results-header honesty.** "Sorted by most recent" shows even at 0
+      results and over the alphabetical static fallback (`CareersPage.tsx:496-508`).
+      Hide the sort label when `filtered.length===0` (copy change not needed).
+
+## C9.02 explicitly not fixable-now
+
+- Translating the hardcoded strings inventoried in `C9_02_CAREERS_JOB.md` §6 (all form
+  labels, filter labels, FAQ, empty/error paragraphs, Save pill, relative dates) and
+  only 12 of 165 selectable languages having any dictionary — needs supplied/reviewed
+  copy; do not machine-fill. Interim switcher trim already queued as C9-13-10.
+- Mobile-sidebar hide-vs-restructure as a *design* (interim CSS hide above), collage art
+  direction, and job-content localization — product/content decisions.

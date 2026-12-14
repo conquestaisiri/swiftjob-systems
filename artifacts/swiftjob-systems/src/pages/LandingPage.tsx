@@ -122,6 +122,25 @@ export function LandingPage() {
     const retry = window.setTimeout(() => byId()?.scrollIntoView(), 350);
     return () => window.clearTimeout(retry);
   }, []);
+  const [candidateSignedIn, setCandidateSignedIn] = useState(false);
+  useEffect(() => {
+    const syncSession = () => {
+      try {
+        setCandidateSignedIn(
+          Boolean(localStorage.getItem("candidate_token")),
+        );
+      } catch {
+        setCandidateSignedIn(false);
+      }
+    };
+    syncSession();
+    window.addEventListener("storage", syncSession);
+    window.addEventListener("candidate-session-change", syncSession);
+    return () => {
+      window.removeEventListener("storage", syncSession);
+      window.removeEventListener("candidate-session-change", syncSession);
+    };
+  }, []);
   const tx = (key: Parameters<typeof translate>[1]) => translate(lang, key);
   const mobileMenuButtonRef = useRef<HTMLButtonElement>(null);
   const [keyword, setKeyword] = useState("");
@@ -240,9 +259,17 @@ export function LandingPage() {
           </nav>
           <div className="landing-v2-actions">
             <LocaleSwitcher />
-            <Link href="/login" className="landing-v2-login">
-              {tx("nav.signin")} <ArrowUpRight size={14} aria-hidden="true" />
-            </Link>
+            {candidateSignedIn ? (
+              <Link href="/candidate" className="landing-v2-login">
+                {tx("nav.myaccount")}{" "}
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            ) : (
+              <Link href="/login" className="landing-v2-login">
+                {tx("nav.signin")}{" "}
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </Link>
+            )}
             <Link href="/careers" className="landing-v2-button">
               {tx("nav.browseJobs")} <ArrowUpRight size={15} aria-hidden="true" />
             </Link>
@@ -271,9 +298,15 @@ export function LandingPage() {
             <Link href="/for-employers" onClick={() => setMobileOpen(false)}>
               {tx("nav.employers")}
             </Link>
-            <Link href="/login" onClick={() => setMobileOpen(false)}>
-              {tx("nav.signin")}
-            </Link>
+            {candidateSignedIn ? (
+              <Link href="/candidate" onClick={() => setMobileOpen(false)}>
+                {tx("nav.myaccount")}
+              </Link>
+            ) : (
+              <Link href="/login" onClick={() => setMobileOpen(false)}>
+                {tx("nav.signin")}
+              </Link>
+            )}
             <Link
               href="/careers"
               className="landing-v2-button"
